@@ -26,10 +26,17 @@ watch(
   () => (menuAbierto.value = false),
 )
 
-function cerrarSesion() {
+const cerrandoSesion = ref(false)
+
+async function cerrarSesion() {
+  cerrandoSesion.value = true
+  const { confirmada } = await auth.logout() // RF2: revoca el token en el servidor
+  cerrandoSesion.value = false
   confirmarSalida.value = false
-  auth.logout()
-  router.push({ name: 'login' })
+  router.push({
+    name: 'login',
+    query: { aviso: confirmada ? 'sesion-cerrada' : 'cierre-sin-confirmar' },
+  })
 }
 </script>
 
@@ -84,6 +91,7 @@ function cerrarSesion() {
       titulo="¿Cerrar sesión?"
       texto-confirmar="Cerrar sesión"
       peligro
+      :cargando="cerrandoSesion"
       @confirmar="cerrarSesion"
     >
       <template #icono>

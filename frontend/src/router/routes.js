@@ -13,6 +13,7 @@ import {
   ChartColumn,
   Cloud,
   Download,
+  History,
   LayoutGrid,
   Lightbulb,
   List,
@@ -63,6 +64,12 @@ export const appRoutes = [
     meta: { title: 'Consultar registros', icon: List, roles: [ADMIN] },
   },
   {
+    path: 'historial',
+    name: 'historial',
+    component: () => import('@/views/historial/HistorialRegistrosView.vue'),
+    meta: { title: 'Historial de registros', icon: History, roles: [ADMIN, CAPTURISTA] },
+  },
+  {
     path: 'huella',
     name: 'huella',
     component: EnConstruccion,
@@ -89,7 +96,7 @@ export const appRoutes = [
   {
     path: 'periodos',
     name: 'periodos',
-    component: EnConstruccion,
+    component: () => import('@/views/periodos/PeriodosView.vue'),
     meta: { title: 'Periodos de registro', icon: Calendar, roles: [ADMIN] },
   },
   {

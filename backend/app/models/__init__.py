@@ -5,3 +5,5 @@ impórtalo aquí para que Flask-Migrate lo detecte, por ejemplo:
 
     from .usuario import Usuario  # noqa: F401
 """
+
+from .periodo import Periodo  # noqa: F401
