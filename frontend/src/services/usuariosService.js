@@ -1,15 +1,36 @@
 import { api, USE_MOCKS, respuestaMock } from './api'
 import { USUARIOS_MOCK } from '@/mocks/usuarios'
 
-/**
- * Lista usuarios, opcionalmente filtrados por rol.
- *
- *   GET /api/usuarios?rol=capturista
- *   200 → [{ "id", "nombre", "correo", "rol", "area" }]
- */
-export async function listarUsuarios({ rol } = {}) {
+export async function listarUsuarios({ buscar, rol, estado } = {}) {
   if (USE_MOCKS) {
-    return respuestaMock(USUARIOS_MOCK.filter((u) => !rol || u.rol === rol))
+    return respuestaMock(
+      USUARIOS_MOCK.filter(
+        (u) =>
+          (!rol || rol === 'TODOS' || u.rol.toUpperCase() === rol.toUpperCase()) &&
+          (!estado || estado === 'TODOS' || (u.estado || 'ACTIVA') === estado) &&
+          (!buscar ||
+            u.nombre.toLowerCase().includes(buscar.toLowerCase()) ||
+            u.correo.toLowerCase().includes(buscar.toLowerCase())),
+      ),
+    )
   }
-  return api.get('/usuarios', { params: { rol } })
+  return api.get('/usuarios', { params: { buscar, rol, estado } })
+}
+
+export async function crearUsuario(datos) {
+  if (USE_MOCKS) {
+    return respuestaMock({ id: Date.now(), estado: 'ACTIVA', ...datos })
+  }
+  return api.post('/usuarios', datos)
+}
+
+export async function actualizarUsuario(idUsuario, datos) {
+  if (USE_MOCKS) {
+    return respuestaMock({ id: idUsuario, ...datos })
+  }
+  return api.put(`/usuarios/${idUsuario}`, datos)
+}
+
+export async function cambiarEstadoUsuario(idUsuario, estado) {
+  return actualizarUsuario(idUsuario, { estado })
 }
