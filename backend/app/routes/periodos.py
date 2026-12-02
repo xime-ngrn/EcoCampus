@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, request
 
 from ..services import periodos as servicio
-from ..services.acceso import ADMIN, requiere_rol, usuario_actual
+from ..services.rbac_middleware import ADMIN, requiere_rol, usuario_actual
 from ..services.errores import ReglaNegocioError
 
 bp = Blueprint("periodos", __name__)
@@ -31,7 +31,7 @@ def detalle(periodo_id):
 @bp.post("")
 @requiere_rol(ADMIN)
 def crear():
-    periodo = servicio.crear_periodo(_cuerpo(), usuario_actual()["id"])
+    periodo = servicio.crear_periodo(_cuerpo(), usuario_actual().id_usuario)
     return jsonify(periodo.to_dict()), 201
 
 
@@ -39,17 +39,17 @@ def crear():
 @bp.patch("/<int:periodo_id>")
 @requiere_rol(ADMIN)
 def modificar(periodo_id):
-    periodo = servicio.actualizar_periodo(periodo_id, _cuerpo(), usuario_actual()["id"])
+    periodo = servicio.actualizar_periodo(periodo_id, _cuerpo(), usuario_actual().id_usuario)
     return jsonify(periodo.to_dict())
 
 
 @bp.post("/<int:periodo_id>/abrir")
 @requiere_rol(ADMIN)
 def abrir(periodo_id):
-    return jsonify(servicio.abrir_periodo(periodo_id, usuario_actual()["id"]).to_dict())
+    return jsonify(servicio.abrir_periodo(periodo_id, usuario_actual().id_usuario).to_dict())
 
 
 @bp.post("/<int:periodo_id>/cerrar")
 @requiere_rol(ADMIN)
 def cerrar(periodo_id):
-    return jsonify(servicio.cerrar_periodo(periodo_id, usuario_actual()["id"]).to_dict())
+    return jsonify(servicio.cerrar_periodo(periodo_id, usuario_actual().id_usuario).to_dict())

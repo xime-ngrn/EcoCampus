@@ -1,6 +1,6 @@
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, jsonify
 
-from ..services.acceso import requiere_rol, usuario_actual
+from ..services.rbac_middleware import requiere_rol, sesion_actual, usuario_actual
 from ..services.sesiones import cerrar_sesion
 
 bp = Blueprint("cierre_sesion", __name__)
@@ -10,5 +10,5 @@ bp = Blueprint("cierre_sesion", __name__)
 @requiere_rol()
 def logout():
     """RF2: POST /api/auth/logout. Revoca el token de la sesión activa."""
-    cerrar_sesion(g.sesion_id, usuario_actual()["id"])
+    cerrar_sesion(sesion_actual().id_sesion, usuario_actual().id_usuario)
     return jsonify(mensaje="Sesión cerrada correctamente.")

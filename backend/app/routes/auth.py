@@ -1,10 +1,13 @@
-"""Autenticación (RF1) y recuperación de contraseña (RF3). Prefijo: /api/auth."""
+"""Autenticación (RF1) y recuperación de contraseña (RF3). Prefijo: /api/auth.
+
+El cierre de sesión (RF2) está en cierre_sesion.py (Módulo 2).
+"""
 
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from app.extensions import db
 from app.models.auth_models import RegistroBitacora, Sesion, TokenRecuperacion, Usuario
@@ -14,8 +17,9 @@ from app.services.auth_service import (
     generar_jwt,
     validar_politica_contrasena,
 )
+from app.services.bitacora import registrar_bitacora
 from app.services.correo import enviar_correo
-from app.services.rbac_middleware import requiere_autenticacion
+from app.services.rbac_middleware import requiere_autenticacion, usuario_actual
 
 bp = Blueprint("auth", __name__)
 
@@ -38,19 +42,6 @@ def texto(data, *claves):
             return valor.strip()
     return ""
 
-
-def _bitacora(id_usuario, accion, entidad, id_entidad=None, anterior=None, nuevo=None, motivo=None):
-    db.session.add(
-        RegistroBitacora(
-            id_usuario=id_usuario,
-            accion=accion,
-            entidad=entidad,
-            id_entidad=id_entidad,
-            valor_anterior=anterior,
-            valor_nuevo=nuevo,
-            motivo=motivo,
-        )
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -79,7 +70,7 @@ def login():
     sesion = Sesion(id_usuario=usuario.id_usuario, token_jwt=token, fecha_expiracion=exp, revocada=False)
     usuario.ultimo_acceso = datetime.now(timezone.utc)
     db.session.add(sesion)
-    _bitacora(usuario.id_usuario, "INICIO_SESION", "Usuario", usuario.id_usuario)
+    registrar_bitacora(usuario.id_usuario, "INICIAR_SESION", "usuario", usuario.id_usuario)
     db.session.commit()
 
     return jsonify({
@@ -89,19 +80,10 @@ def login():
     }), 200
 
 
-@bp.post("/logout")
-@requiere_autenticacion
-def logout():
-    g.sesion_actual.revocar()
-    _bitacora(g.usuario_actual.id_usuario, "CIERRE_SESION", "Sesion", g.sesion_actual.id_sesion)
-    db.session.commit()
-    return jsonify({"mensaje": "Sesión cerrada."}), 200
-
-
 @bp.get("/me")
 @requiere_autenticacion
 def perfil_actual():
-    return jsonify({"usuario": g.usuario_actual.to_dict()}), 200
+    return jsonify({"usuario": usuario_actual().to_dict()}), 200
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +143,7 @@ def solicitar_recuperacion():
             usado=False,
         )
         db.session.add(rec)
-        _bitacora(usuario.id_usuario, "SOLICITUD_RECUPERACION", "Usuario", usuario.id_usuario)
+        registrar_bitacora(usuario.id_usuario, "SOLICITAR_RECUPERACION", "usuario", usuario.id_usuario)
         db.session.commit()
         _enviar_correo_recuperacion(usuario, rec)
 
@@ -199,9 +181,9 @@ def validar_codigo():
 
     if not secrets.compare_digest(rec.codigo.encode(), codigo.encode()):
         # Los intentos fallidos quedan en la bitácora; al 5.º el código deja de servir
-        _bitacora(usuario.id_usuario, "CODIGO_INVALIDO", "TokenRecuperacion", rec.id_token)
+        registrar_bitacora(usuario.id_usuario, "CODIGO_INVALIDO", "token_recuperacion", rec.id_token)
         fallidos = RegistroBitacora.query.filter_by(
-            accion="CODIGO_INVALIDO", entidad="TokenRecuperacion", id_entidad=rec.id_token
+            accion="CODIGO_INVALIDO", entidad="token_recuperacion", id_entidad=rec.id_token
         ).count()
         if fallidos >= MAX_INTENTOS_CODIGO:
             rec.marcar_usado()
@@ -229,7 +211,7 @@ def restablecer_contrasena():
     rec.marcar_usado()
     # La contraseña anterior deja de servir y también las sesiones abiertas con ella
     Sesion.query.filter_by(id_usuario=usuario.id_usuario, revocada=False).update({"revocada": True})
-    _bitacora(usuario.id_usuario, "EDICION", "Usuario", usuario.id_usuario, motivo="Restablecimiento de contraseña")
+    registrar_bitacora(usuario.id_usuario, "RESTABLECER_CONTRASENA", "usuario", usuario.id_usuario)
     db.session.commit()
 
     return jsonify({"mensaje": "Tu contraseña se actualizó correctamente."}), 200

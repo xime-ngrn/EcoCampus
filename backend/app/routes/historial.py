@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 
-from ..services.acceso import ADMIN, CAPTURISTA, requiere_rol
+from ..services.rbac_middleware import ADMIN, CAPTURISTA, requiere_rol
 from ..services.historial import consultar_historial
 
 bp = Blueprint("historial", __name__)

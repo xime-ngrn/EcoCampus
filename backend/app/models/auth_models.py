@@ -41,7 +41,7 @@ class Usuario(db.Model):
     area_adscripcion = db.Column(db.String(80), nullable=True)
     estado_cuenta = db.Column(db.String(15), nullable=False, default="ACTIVA")
     codigo_verificacion = db.Column(db.String(10), nullable=True)
-    fecha_alta = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fecha_alta = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), server_default=db.func.current_timestamp())
     ultimo_acceso = db.Column(db.DateTime, nullable=True)
 
     rol = db.relationship("Rol", back_populates="usuarios")
@@ -78,7 +78,7 @@ class Sesion(db.Model):
     id_sesion = db.Column(db.Integer, primary_key=True)
     id_usuario = db.Column(db.Integer, db.ForeignKey("usuario.id_usuario", ondelete="CASCADE"), nullable=False)
     token_jwt = db.Column(db.String(512), unique=True, nullable=False, index=True)
-    fecha_inicio = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fecha_inicio = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), server_default=db.func.current_timestamp())
     fecha_expiracion = db.Column(db.DateTime, nullable=False)
     revocada = db.Column(db.Boolean, nullable=False, default=False)
 
@@ -119,7 +119,7 @@ class RegistroBitacora(db.Model):
 
     id_bitacora = db.Column(db.Integer, primary_key=True)
     id_usuario = db.Column(db.Integer, db.ForeignKey("usuario.id_usuario", ondelete="SET NULL"), nullable=True)
-    fecha_hora = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fecha_hora = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), server_default=db.func.current_timestamp())
     accion = db.Column(db.String(30), nullable=False)
     entidad = db.Column(db.String(50), nullable=False)
     id_entidad = db.Column(db.Integer, nullable=True)

@@ -7,6 +7,7 @@ SQLite, no contra tablas inventadas: así detectan si el módulo se sale del dis
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import jwt
 import pytest
 from sqlalchemy import text
 
@@ -53,13 +54,20 @@ def usuarios(bd):
 
 
 @pytest.fixture
-def abrir_sesion(bd, usuarios):
-    """abrir_sesion('administrador') -> headers con un token nuevo y vigente para ese rol."""
+def abrir_sesion(app, bd, usuarios):
+    """abrir_sesion('administrador') -> headers con un token nuevo y vigente para ese rol.
+
+    El token es un JWT firmado, como los que entrega /api/auth/login: el middleware verifica la
+    firma además de la fila de `sesion`."""
     contador = {"n": 0}
 
     def _abrir(rol, *, revocada=False, expira_en=None):
         contador["n"] += 1
-        token = f"token-{rol}-{contador['n']}"
+        token = jwt.encode(
+            {"sub": str(usuarios[rol]), "jti": f"{rol}-{contador['n']}"},
+            app.config["SECRET_KEY"],
+            algorithm="HS256",
+        )
         bd.session.execute(
             text(
                 "INSERT INTO sesion (id_usuario, token_jwt, fecha_expiracion, revocada) "
