@@ -5,9 +5,10 @@
  *   api.get('/registros', { params: { tipo: 'agua' } })
  *   api.post('/auth/login', { correo, password })
  */
-import { leerSesion } from '@/utils/session'
+import { borrarSesion, leerSesion } from '@/utils/session'
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '/api'
+const RUTAS_CON_401_PROPIO = ['/auth/login', '/auth/logout']
 
 /** true = los servicios devuelven datos de src/mocks en lugar de llamar al backend. */
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true'
@@ -46,6 +47,12 @@ async function request(method, ruta, { params, body } = {}) {
 
   const datos = respuesta.status === 204 ? null : await respuesta.json().catch(() => null)
   if (!respuesta.ok) {
+    // Sesión vencida o cerrada (RF2): se limpia y se manda al login. El login y el cierre de
+    // sesión manejan su propio 401.
+    if (respuesta.status === 401 && token && !RUTAS_CON_401_PROPIO.includes(ruta)) {
+      borrarSesion()
+      window.location.assign(`${import.meta.env.BASE_URL}login?aviso=sesion-expirada`)
+    }
     // Convención con el backend: los errores responden { "mensaje": "..." }
     throw new ApiError(datos?.mensaje ?? `Error ${respuesta.status}`, respuesta.status, datos)
   }

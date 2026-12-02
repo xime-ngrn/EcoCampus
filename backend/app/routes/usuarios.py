@@ -7,18 +7,19 @@ borra para no perder la autoría de los registros que capturó.
 Errores de validación: 400 { "mensaje": "...", "errores": { "<campo>": "..." } }
 """
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, jsonify, request
 from sqlalchemy import func, or_
 
 from app.extensions import db
 from app.models.auth_models import Rol, Sesion, Usuario
-from app.routes.auth import FORMATO_CORREO, _bitacora, texto
+from app.routes.auth import FORMATO_CORREO, texto
 from app.services.auth_service import (
     MENSAJE_POLITICA_CONTRASENA,
     BcryptHash,
     validar_politica_contrasena,
 )
-from app.services.rbac_middleware import requiere_rol
+from app.services.bitacora import registrar_bitacora
+from app.services.rbac_middleware import requiere_rol, usuario_actual
 
 bp = Blueprint("usuarios", __name__)
 
@@ -34,7 +35,14 @@ def _error(mensaje, errores=None, status=400):
 
 
 def _resumen(u):
-    return f"{u.correo_electronico}|{u.rol.nombre_rol}|{u.estado_cuenta}"
+    """Lo que se guarda en la bitácora antes y después de un cambio."""
+    return {
+        "nombre": u.nombre_completo,
+        "correo": u.correo_electronico,
+        "rol": u.rol.nombre_rol.lower(),
+        "area": u.area_adscripcion,
+        "estado": u.estado_cuenta.lower(),
+    }
 
 
 @bp.get("")
@@ -134,7 +142,7 @@ def crear_usuario():
     )
     db.session.add(u)
     db.session.flush()
-    _bitacora(g.usuario_actual.id_usuario, "ALTA", "Usuario", u.id_usuario, nuevo=_resumen(u))
+    registrar_bitacora(usuario_actual().id_usuario, "CREAR", "usuario", u.id_usuario, nuevo=_resumen(u))
     db.session.commit()
     return jsonify(u.to_dict()), 201
 
@@ -163,7 +171,7 @@ def actualizar_usuario(id_usuario):
         return _error("Revisa los datos del usuario.", errores)
 
     # El administrador no puede bloquearse a sí mismo (quedaría el sistema sin quien lo administre)
-    if u.id_usuario == g.usuario_actual.id_usuario:
+    if u.id_usuario == usuario_actual().id_usuario:
         if nuevo_estado == "INACTIVA" or (valores.get("rol") and valores["rol"].id_rol != u.id_rol):
             return _error("No puedes desactivar tu propia cuenta ni quitarte el rol de administrador.")
 
@@ -188,6 +196,16 @@ def actualizar_usuario(id_usuario):
         if nuevo_estado == "INACTIVA":
             Sesion.query.filter_by(id_usuario=u.id_usuario, revocada=False).update({"revocada": True})
 
-    _bitacora(g.usuario_actual.id_usuario, "EDICION", "Usuario", u.id_usuario, anterior=anterior, nuevo=_resumen(u))
+    despues = _resumen(u)
+    cambios = [c for c in despues if despues[c] != anterior[c]]
+    if cambios:
+        registrar_bitacora(
+            usuario_actual().id_usuario,
+            "MODIFICAR",
+            "usuario",
+            u.id_usuario,
+            anterior={c: anterior[c] for c in cambios},
+            nuevo={c: despues[c] for c in cambios},
+        )
     db.session.commit()
     return jsonify(u.to_dict()), 200

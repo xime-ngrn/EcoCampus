@@ -1,21 +1,20 @@
-"""Modelos de base de datos (SQLAlchemy)."""
+"""Modelos de base de datos (SQLAlchemy). Todos se importan aquí para que Flask-Migrate los detecte."""
 
-from app.models.auth_models import (
+from app.models.auth_models import (  # noqa: F401
+    RegistroBitacora,
     Rol,
-    Usuario,
     Sesion,
     TokenRecuperacion,
-    RegistroBitacora,
-)  # noqa: F401
-from app.models.dominio_models import (
-    PeriodoRegistro,
+    Usuario,
+)
+from app.models.dominio_models import (  # noqa: F401
     AreaEdificio,
+    CatRecomendacion,
     CatRecursoResiduo,
-    FactorEmisionConversion,
-    RegistroAmbiental,
     EvidenciaDocumental,
+    FactorEmisionConversion,
     HuellaCarbono,
     MetaReduccion,
-    CatRecomendacion,
-)  # noqa: F401
-
+    RegistroAmbiental,
+)
+from app.models.periodo import Periodo  # noqa: F401

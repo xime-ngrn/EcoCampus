@@ -40,6 +40,23 @@ export function obtenerIniciales(nombre = '') {
     .join('')
 }
 
+/** "2026-08-31" → "31 ago 2026" (fecha sin hora; no cambia de día por la zona horaria) */
+export function formatearFecha(fechaIso) {
+  const [anio, mes, dia] = fechaIso.split('-').map(Number)
+  return new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: 'short', year: 'numeric' })
+    .format(new Date(anio, mes - 1, dia))
+    .replace(/\./g, '')
+}
+
+/** "2026-10-03T15:20:00" (UTC, como lo guarda el servidor) → fecha y hora en la zona del usuario */
+export function formatearFechaHora(fechaIsoUtc) {
+  if (!fechaIsoUtc) return '—'
+  const conZona = /(Z|[+-]\d{2}:?\d{2})$/.test(fechaIsoUtc) ? fechaIsoUtc : `${fechaIsoUtc}Z`
+  return new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(conZona),
+  )
+}
+
 // "2026-10" → Date del día 1 de ese mes (en hora local, para no brincar de mes por zona horaria)
 function aFecha(anioMes) {
   const [anio, mes] = anioMes.split('-').map(Number)

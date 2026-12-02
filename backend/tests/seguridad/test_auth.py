@@ -15,7 +15,7 @@ def test_login_correcto_entrega_token_y_rol_en_minusculas(client, crear_usuario)
     assert datos["usuario"]["estado"] == "activa"
     assert "password_hash" not in datos["usuario"]
     assert datos["usuario"]["ultimoAcceso"]
-    assert RegistroBitacora.query.filter_by(accion="INICIO_SESION").count() == 1
+    assert RegistroBitacora.query.filter_by(accion="INICIAR_SESION").count() == 1
 
 
 def test_login_con_contrasena_incorrecta_o_correo_inexistente(client, crear_usuario):

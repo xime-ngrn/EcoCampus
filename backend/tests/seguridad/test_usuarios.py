@@ -1,5 +1,7 @@
 """RF4 · Gestionar usuarios y roles (solo administrador)."""
 
+import json
+
 from app.models import RegistroBitacora
 
 NUEVO = {
@@ -41,7 +43,7 @@ def test_crear_usuario(client, admin):
     assert res.status_code == 201
     creado = res.get_json()
     assert creado["rol"] == "capturista" and creado["estado"] == "activa"
-    assert RegistroBitacora.query.filter_by(accion="ALTA", id_entidad=creado["id"]).count() == 1
+    assert RegistroBitacora.query.filter_by(accion="CREAR", entidad="usuario", id_entidad=creado["id"]).count() == 1
 
     login = client.post("/api/auth/login", json={"correo": NUEVO["correo"], "password": NUEVO["password"]})
     assert login.status_code == 200
@@ -77,8 +79,9 @@ def test_editar_rol_y_datos(client, admin, crear_usuario):
 
     assert res.status_code == 200
     assert res.get_json()["rol"] == "directivo"
-    asiento = RegistroBitacora.query.filter_by(accion="EDICION", id_entidad=u.id_usuario).one()
-    assert asiento.valor_nuevo.endswith("|DIRECTIVO|ACTIVA")
+    asiento = RegistroBitacora.query.filter_by(accion="MODIFICAR", id_entidad=u.id_usuario).one()
+    assert json.loads(asiento.valor_anterior) == {"nombre": "Luis", "rol": "capturista", "area": "Sistemas"}
+    assert json.loads(asiento.valor_nuevo) == {"nombre": "Luis R.", "rol": "directivo", "area": "Dirección"}
 
 
 def test_desactivar_cierra_sesiones_y_bloquea_el_login(client, admin, crear_usuario, iniciar_sesion):

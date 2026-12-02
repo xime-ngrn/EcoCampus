@@ -1,4 +1,5 @@
 import re
+import secrets
 import jwt
 import bcrypt
 from datetime import datetime, timedelta, timezone
@@ -51,14 +52,10 @@ def generar_jwt(usuario, horas: int = 8) -> tuple[str, datetime]:
         "rol": usuario.rol.nombre_rol.lower() if usuario.rol else None,
         "iat": int(ahora.timestamp()),
         "exp": int(expiracion.timestamp()),
+        # Hace único cada token aunque el mismo usuario inicie sesión dos veces en el mismo segundo
+        # (sesion.token_jwt es UNIQUE)
+        "jti": secrets.token_hex(8),
     }
     token = jwt.encode(payload, secret_key, algorithm="HS256")
     return token, expiracion
 
-
-def decodificar_jwt(token: str) -> dict | None:
-    secret_key = current_app.config["SECRET_KEY"]
-    try:
-        return jwt.decode(token, secret_key, algorithms=["HS256"])
-    except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
-        return None

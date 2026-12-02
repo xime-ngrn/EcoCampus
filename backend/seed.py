@@ -14,8 +14,8 @@ from datetime import date
 from app import create_app
 from app.extensions import db
 from app.models.auth_models import Rol, Usuario
+from app.models.periodo import Periodo
 from app.models.dominio_models import (
-    PeriodoRegistro,
     AreaEdificio,
     CatRecursoResiduo,
     FactorEmisionConversion,
@@ -94,11 +94,11 @@ def ejecutar_seed():
             ("Octubre 2026", "MENSUAL", date(2026, 10, 1), date(2026, 10, 31), "ABIERTO", 3200, 280, 140, 22),
         ]
         for nom, tipo, ini, fin, est, alum, doc, paae, dias in periodos_data:
-            if not PeriodoRegistro.query.filter_by(nombre_periodo=nom).first():
+            if not Periodo.query.filter_by(nombre=nom).first():
                 db.session.add(
-                    PeriodoRegistro(
-                        nombre_periodo=nom,
-                        tipo_periodo=tipo,
+                    Periodo(
+                        nombre=nom,
+                        tipo=tipo,
                         fecha_inicio=ini,
                         fecha_fin=fin,
                         estado=est,

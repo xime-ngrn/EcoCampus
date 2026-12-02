@@ -1,22 +1,7 @@
+"""Modelos del dominio. El de `periodo_registro` es `Periodo`, en periodo.py (Módulo 2)."""
+
 from datetime import datetime, timezone
 from app.extensions import db
-
-
-class PeriodoRegistro(db.Model):
-    __tablename__ = "periodo_registro"
-
-    id_periodo = db.Column(db.Integer, primary_key=True)
-    nombre_periodo = db.Column(db.String(50), unique=True, nullable=False)
-    tipo_periodo = db.Column(db.String(20), nullable=False, default="MENSUAL")
-    fecha_inicio = db.Column(db.Date, nullable=False)
-    fecha_fin = db.Column(db.Date, nullable=False)
-    estado = db.Column(db.String(15), nullable=False, default="ABIERTO")
-    poblacion_alumnos = db.Column(db.Integer, nullable=False, default=0)
-    poblacion_docentes = db.Column(db.Integer, nullable=False, default=0)
-    poblacion_paae = db.Column(db.Integer, nullable=False, default=0)
-    dias_habiles = db.Column(db.Integer, nullable=False, default=20)
-
-    __table_args__ = (db.CheckConstraint("fecha_inicio < fecha_fin", name="chk_fechas_periodo"),)
 
 
 class AreaEdificio(db.Model):
@@ -69,7 +54,7 @@ class RegistroAmbiental(db.Model):
     variables_actividad_proxy = db.Column(db.Text, nullable=True)
     estado_registro = db.Column(db.String(20), nullable=False, default="VIGENTE")
     observaciones = db.Column(db.Text, nullable=True)
-    fecha_registro = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fecha_registro = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), server_default=db.func.current_timestamp())
 
     # Índice de db/schema.sql para las consultas por periodo y recurso (RNF7)
     __table_args__ = (db.Index("idx_registro_periodo_recurso", "id_periodo", "id_recurso"),)
@@ -85,7 +70,7 @@ class EvidenciaDocumental(db.Model):
     tamano_mb = db.Column(db.Numeric(4, 2), nullable=False)
     ruta_almacenamiento = db.Column(db.String(255), nullable=False)
     metadatos = db.Column(db.Text, nullable=True)
-    fecha_carga = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fecha_carga = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), server_default=db.func.current_timestamp())
 
 
 class HuellaCarbono(db.Model):
@@ -96,7 +81,7 @@ class HuellaCarbono(db.Model):
     id_periodo = db.Column(db.Integer, db.ForeignKey("periodo_registro.id_periodo"), nullable=False)
     id_factor = db.Column(db.Integer, db.ForeignKey("factor_emision_conversion.id_factor"), nullable=False)
     emision_kg_co2e = db.Column(db.Numeric(14, 4), nullable=False)
-    fecha_calculo = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fecha_calculo = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), server_default=db.func.current_timestamp())
 
     # Índice de db/schema.sql para sumar la huella por periodo (RNF7)
     __table_args__ = (db.Index("idx_huella_periodo", "id_periodo"),)
