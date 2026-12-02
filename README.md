@@ -268,6 +268,14 @@ hace falta CORS. La base de datos es un servicio PostgreSQL de Railway.
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (referencia al servicio de PostgreSQL) |
 | `SECRET_KEY` | Cadena aleatoria: `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `VITE_USE_MOCKS` | `true` mientras el backend no tenga los endpoints; `false` cuando ya los tenga |
+| `FRONTEND_URL` | URL pública del servicio (`https://…up.railway.app`); arma el enlace de recuperación de contraseña |
+| `RESEND_API_KEY` | Llave de [Resend](https://resend.com) (`re_…`) para el correo de recuperación (RF3). Railway no permite SMTP |
+| `RESEND_FROM` | Remitente. Sin dominio verificado: `EcoCampus <onboarding@resend.dev>` |
+
+> **Resend en el plan gratuito** (100 correos/día): sin un dominio verificado solo entrega al correo
+> con el que se creó la cuenta de Resend; a cualquier otro destinatario responde 403 y el backend lo
+> registra en el log. Para que el código de recuperación llegue a todos los usuarios hay que verificar
+> un dominio en Resend y usar un remitente de ese dominio en `RESEND_FROM`.
 
 ### Base de datos compartida
 
