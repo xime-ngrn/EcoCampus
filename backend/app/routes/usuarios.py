@@ -1,17 +1,46 @@
-from flask import Blueprint, request, jsonify, g
-from sqlalchemy import or_
+"""Gestión de usuarios y roles (RF4). Solo el rol administrador. Prefijo: /api/usuarios.
+
+La API entrega `rol` y `estado` en minúsculas ('capturista', 'activa') y los acepta en
+cualquier capitalización. "Dar de baja" una cuenta es dejarla en estado 'inactiva': no se
+borra para no perder la autoría de los registros que capturó.
+
+Errores de validación: 400 { "mensaje": "...", "errores": { "<campo>": "..." } }
+"""
+
+from flask import Blueprint, g, jsonify, request
+from sqlalchemy import func, or_
+
 from app.extensions import db
-from app.models.auth_models import Usuario, Rol, Sesion
-from app.services.auth_service import BcryptHash, validar_politica_contrasena
+from app.models.auth_models import Rol, Sesion, Usuario
+from app.routes.auth import FORMATO_CORREO, _bitacora, texto
+from app.services.auth_service import (
+    MENSAJE_POLITICA_CONTRASENA,
+    BcryptHash,
+    validar_politica_contrasena,
+)
 from app.services.rbac_middleware import requiere_rol
-from app.routes.auth import _bitacora
 
-usuarios_bp = Blueprint("usuarios", __name__, url_prefix="/api/usuarios")
+bp = Blueprint("usuarios", __name__)
+
+ESTADOS_CUENTA = ("ACTIVA", "INACTIVA")
+LONGITUD_MAXIMA = {"nombre": 120, "correo": 100, "area": 80}
 
 
-@usuarios_bp.route("", methods=["GET"])
+def _error(mensaje, errores=None, status=400):
+    cuerpo = {"mensaje": mensaje}
+    if errores:
+        cuerpo["errores"] = errores
+    return jsonify(cuerpo), status
+
+
+def _resumen(u):
+    return f"{u.correo_electronico}|{u.rol.nombre_rol}|{u.estado_cuenta}"
+
+
+@bp.get("")
 @requiere_rol("ADMINISTRADOR")
 def listar_usuarios():
+    """GET /api/usuarios?buscar=&rol=&estado=  → [usuario]"""
     buscar = (request.args.get("buscar") or "").strip()
     rol = (request.args.get("rol") or "").strip().upper()
     estado = (request.args.get("estado") or "").strip().upper()
@@ -21,102 +50,144 @@ def listar_usuarios():
         like = f"%{buscar}%"
         q = q.filter(or_(Usuario.nombre_completo.ilike(like), Usuario.correo_electronico.ilike(like)))
     if rol and rol != "TODOS":
-        q = q.filter(Rol.nombre_rol == rol)
+        q = q.filter(func.upper(Rol.nombre_rol) == rol)
     if estado and estado != "TODOS":
         q = q.filter(Usuario.estado_cuenta == estado)
 
-    usuarios = q.order_by(Usuario.id_usuario.asc()).all()
+    usuarios = q.order_by(Usuario.nombre_completo.asc()).all()
     return jsonify([u.to_dict() for u in usuarios]), 200
 
 
-@usuarios_bp.route("/roles", methods=["GET"])
+@bp.get("/roles")
 @requiere_rol("ADMINISTRADOR")
 def listar_roles():
+    """GET /api/usuarios/roles  → [{ id, nombre, descripcion }]"""
     roles = Rol.query.order_by(Rol.id_rol.asc()).all()
-    return jsonify([
-        {"id": r.id_rol, "nombre": r.nombre_rol, "descripcion": r.descripcion_permisos}
-        for r in roles
-    ]), 200
+    return jsonify([r.to_dict() for r in roles]), 200
 
 
-@usuarios_bp.route("", methods=["POST"])
+def _validar_campos(data, *, parcial):
+    """Valida nombre, correo, área y rol. Devuelve (valores, errores).
+
+    parcial=True (edición): solo se validan los campos que vienen en el cuerpo.
+    """
+    valores, errores = {}, {}
+
+    def presente(*claves):
+        return not parcial or any(c in data for c in claves)
+
+    if presente("nombre", "nombre_completo"):
+        nombre = texto(data, "nombre", "nombre_completo")
+        if not nombre:
+            errores["nombre"] = "El nombre es obligatorio."
+        elif len(nombre) > LONGITUD_MAXIMA["nombre"]:
+            errores["nombre"] = f"Máximo {LONGITUD_MAXIMA['nombre']} caracteres."
+        valores["nombre"] = nombre
+
+    if presente("correo", "correo_electronico"):
+        correo = texto(data, "correo", "correo_electronico").lower()
+        if not FORMATO_CORREO.match(correo):
+            errores["correo"] = "Escribe un correo válido."
+        elif len(correo) > LONGITUD_MAXIMA["correo"]:
+            errores["correo"] = f"Máximo {LONGITUD_MAXIMA['correo']} caracteres."
+        valores["correo"] = correo
+
+    if presente("area", "area_adscripcion"):
+        area = texto(data, "area", "area_adscripcion")
+        if len(area) > LONGITUD_MAXIMA["area"]:
+            errores["area"] = f"Máximo {LONGITUD_MAXIMA['area']} caracteres."
+        valores["area"] = area or None
+
+    if presente("rol"):
+        rol = Rol.buscar(texto(data, "rol"))
+        if not rol:
+            errores["rol"] = "Elige un rol válido."
+        valores["rol"] = rol
+
+    return valores, errores
+
+
+@bp.post("")
 @requiere_rol("ADMINISTRADOR")
 def crear_usuario():
+    """POST /api/usuarios  { nombre, correo, rol, area?, password }  → 201 usuario"""
     data = request.get_json(silent=True) or {}
-    nombre = (data.get("nombre") or data.get("nombre_completo") or "").strip()
-    correo = (data.get("correo") or data.get("correo_electronico") or "").strip().lower()
+    valores, errores = _validar_campos(data, parcial=False)
+
     password = data.get("password") or data.get("contrasena_inicial") or ""
-    rol_nombre = (data.get("rol") or "").strip().upper()
-    area = (data.get("area") or data.get("area_adscripcion") or "").strip()
-
-    if not nombre or not correo or not password or not rol_nombre:
-        return jsonify({"mensaje": "Nombre, correo, contraseña y rol son obligatorios."}), 400
-
     if not validar_politica_contrasena(password):
-        return jsonify({"mensaje": "La contraseña debe tener al menos 8 caracteres, una mayúscula y un número."}), 400
+        errores["password"] = MENSAJE_POLITICA_CONTRASENA
 
-    if Usuario.query.filter_by(correo_electronico=correo).first():
-        return jsonify({"mensaje": "El correo ya está registrado."}), 409
+    if "correo" not in errores and Usuario.query.filter_by(correo_electronico=valores["correo"]).first():
+        return _error("El correo ya está registrado.", {"correo": "Ya existe una cuenta con este correo."}, 409)
 
-    rol = Rol.query.filter_by(nombre_rol=rol_nombre).first()
-    if not rol:
-        return jsonify({"mensaje": "Rol no válido."}), 400
+    if errores:
+        return _error("Revisa los datos del usuario.", errores)
 
     u = Usuario(
-        id_rol=rol.id_rol,
-        nombre_completo=nombre,
-        correo_electronico=correo,
+        rol=valores["rol"],
+        nombre_completo=valores["nombre"],
+        correo_electronico=valores["correo"],
         password_hash=BcryptHash.generar_hash(password),
-        area_adscripcion=area,
+        area_adscripcion=valores["area"],
         estado_cuenta="ACTIVA",
     )
     db.session.add(u)
     db.session.flush()
-    _bitacora(g.usuario_actual.id_usuario, "ALTA", "Usuario", u.id_usuario, nuevo=f"{correo} ({rol_nombre})")
+    _bitacora(g.usuario_actual.id_usuario, "ALTA", "Usuario", u.id_usuario, nuevo=_resumen(u))
     db.session.commit()
     return jsonify(u.to_dict()), 201
 
 
-@usuarios_bp.route("/<int:id_usuario>", methods=["PUT", "PATCH"])
+@bp.route("/<int:id_usuario>", methods=["PUT", "PATCH"])
 @requiere_rol("ADMINISTRADOR")
 def actualizar_usuario(id_usuario):
+    """PUT /api/usuarios/<id>  { nombre?, correo?, rol?, area?, estado? }  → usuario
+
+    estado: 'activa' | 'inactiva'. Al desactivar se cierran todas las sesiones de la cuenta.
+    """
     u = db.session.get(Usuario, id_usuario)
     if not u:
-        return jsonify({"mensaje": "Usuario no encontrado."}), 404
+        return _error("Usuario no encontrado.", status=404)
 
     data = request.get_json(silent=True) or {}
-    anterior = f"{u.correo_electronico}|{u.rol.nombre_rol}|{u.estado_cuenta}"
+    valores, errores = _validar_campos(data, parcial=True)
 
-    if "nombre" in data or "nombre_completo" in data:
-        nuevo_nom = (data.get("nombre") or data.get("nombre_completo") or "").strip()
-        if nuevo_nom:
-            u.nombre_completo = nuevo_nom
-
-    if "correo" in data or "correo_electronico" in data:
-        nuevo_cor = (data.get("correo") or data.get("correo_electronico") or "").strip().lower()
-        if nuevo_cor:
-            dup = Usuario.query.filter(Usuario.correo_electronico == nuevo_cor, Usuario.id_usuario != id_usuario).first()
-            if dup:
-                return jsonify({"mensaje": "El correo ya está en uso."}), 409
-            u.correo_electronico = nuevo_cor
-
-    if "area" in data or "area_adscripcion" in data:
-        u.area_adscripcion = (data.get("area") or data.get("area_adscripcion") or "").strip()
-
-    if "rol" in data and data["rol"]:
-        rol = Rol.query.filter_by(nombre_rol=str(data["rol"]).strip().upper()).first()
-        if not rol:
-            return jsonify({"mensaje": "Rol no válido."}), 400
-        u.id_rol = rol.id_rol
-
+    nuevo_estado = None
     if "estado" in data or "estado_cuenta" in data:
-        nuevo_est = str(data.get("estado") or data.get("estado_cuenta") or "").strip().upper()
-        if nuevo_est in ("ACTIVA", "INACTIVA"):
-            u.estado_cuenta = nuevo_est
-            if nuevo_est == "INACTIVA":
-                Sesion.query.filter_by(id_usuario=u.id_usuario, revocada=False).update({"revocada": True})
+        nuevo_estado = texto(data, "estado", "estado_cuenta").upper()
+        if nuevo_estado not in ESTADOS_CUENTA:
+            errores["estado"] = "El estado debe ser 'activa' o 'inactiva'."
 
-    nuevo = f"{u.correo_electronico}|{u.rol.nombre_rol}|{u.estado_cuenta}"
-    _bitacora(g.usuario_actual.id_usuario, "EDICION", "Usuario", u.id_usuario, anterior=anterior, nuevo=nuevo)
+    if errores:
+        return _error("Revisa los datos del usuario.", errores)
+
+    # El administrador no puede bloquearse a sí mismo (quedaría el sistema sin quien lo administre)
+    if u.id_usuario == g.usuario_actual.id_usuario:
+        if nuevo_estado == "INACTIVA" or (valores.get("rol") and valores["rol"].id_rol != u.id_rol):
+            return _error("No puedes desactivar tu propia cuenta ni quitarte el rol de administrador.")
+
+    if "correo" in valores and valores["correo"] != u.correo_electronico:
+        dup = Usuario.query.filter(
+            Usuario.correo_electronico == valores["correo"], Usuario.id_usuario != id_usuario
+        ).first()
+        if dup:
+            return _error("El correo ya está en uso.", {"correo": "Ya existe una cuenta con este correo."}, 409)
+
+    anterior = _resumen(u)
+    if "nombre" in valores:
+        u.nombre_completo = valores["nombre"]
+    if "correo" in valores:
+        u.correo_electronico = valores["correo"]
+    if "area" in valores:
+        u.area_adscripcion = valores["area"]
+    if "rol" in valores:
+        u.rol = valores["rol"]
+    if nuevo_estado:
+        u.estado_cuenta = nuevo_estado
+        if nuevo_estado == "INACTIVA":
+            Sesion.query.filter_by(id_usuario=u.id_usuario, revocada=False).update({"revocada": True})
+
+    _bitacora(g.usuario_actual.id_usuario, "EDICION", "Usuario", u.id_usuario, anterior=anterior, nuevo=_resumen(u))
     db.session.commit()
     return jsonify(u.to_dict()), 200

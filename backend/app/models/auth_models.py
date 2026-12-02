@@ -1,4 +1,7 @@
 from datetime import datetime, timezone
+
+from sqlalchemy import func
+
 from app.extensions import db
 
 
@@ -10,6 +13,21 @@ class Rol(db.Model):
     descripcion_permisos = db.Column(db.String(150), nullable=False)
 
     usuarios = db.relationship("Usuario", back_populates="rol", lazy="dynamic")
+
+    @classmethod
+    def buscar(cls, nombre):
+        """Busca un rol sin importar mayúsculas: la API usa 'administrador', la base 'ADMINISTRADOR'."""
+        nombre = (nombre or "").strip()
+        if not nombre:
+            return None
+        return cls.query.filter(func.upper(cls.nombre_rol) == nombre.upper()).first()
+
+    def to_dict(self):
+        return {
+            "id": self.id_rol,
+            "nombre": self.nombre_rol.lower(),
+            "descripcion": self.descripcion_permisos,
+        }
 
 
 class Usuario(db.Model):
@@ -40,20 +58,17 @@ class Usuario(db.Model):
         self.password_hash = nuevo_hash
 
     def to_dict(self):
+        """Contrato de la API. En la base los valores van en MAYÚSCULAS ('ADMINISTRADOR', 'ACTIVA');
+        la API los entrega en minúsculas, que es lo que usa el frontend (constants/roles.js)."""
         return {
             "id": self.id_usuario,
-            "id_usuario": self.id_usuario,
             "nombre": self.nombre_completo,
-            "nombre_completo": self.nombre_completo,
             "correo": self.correo_electronico,
-            "correo_electronico": self.correo_electronico,
-            "rol": self.rol.nombre_rol if self.rol else None,
+            "rol": self.rol.nombre_rol.lower() if self.rol else None,
             "area": self.area_adscripcion,
-            "area_adscripcion": self.area_adscripcion,
-            "estado": self.estado_cuenta,
-            "estado_cuenta": self.estado_cuenta,
-            "fecha_alta": self.fecha_alta.isoformat() if self.fecha_alta else None,
-            "ultimo_acceso": self.ultimo_acceso.isoformat() if self.ultimo_acceso else None,
+            "estado": (self.estado_cuenta or "").lower(),
+            "fechaAlta": self.fecha_alta.isoformat() if self.fecha_alta else None,
+            "ultimoAcceso": self.ultimo_acceso.isoformat() if self.ultimo_acceso else None,
         }
 
 
