@@ -1,7 +1,21 @@
-"""Modelos de base de datos (SQLAlchemy).
+"""Modelos de base de datos (SQLAlchemy)."""
 
-Crea un archivo por entidad (usuario.py, registro.py, periodo.py, ...) e
-impórtalo aquí para que Flask-Migrate lo detecte, por ejemplo:
+from app.models.auth_models import (
+    Rol,
+    Usuario,
+    Sesion,
+    TokenRecuperacion,
+    RegistroBitacora,
+)  # noqa: F401
+from app.models.dominio_models import (
+    PeriodoRegistro,
+    AreaEdificio,
+    CatRecursoResiduo,
+    FactorEmisionConversion,
+    RegistroAmbiental,
+    EvidenciaDocumental,
+    HuellaCarbono,
+    MetaReduccion,
+    CatRecomendacion,
+)  # noqa: F401
 
-    from .usuario import Usuario  # noqa: F401
-"""
