@@ -90,7 +90,7 @@ export const appRoutes = [
   {
     path: 'usuarios',
     name: 'usuarios',
-    component: EnConstruccion,
+    component: () => import('@/views/usuarios/UsuariosView.vue'),
     meta: { title: 'Usuarios y roles', icon: Users, roles: [ADMIN] },
   },
   {
