@@ -16,6 +16,8 @@ class PeriodoRegistro(db.Model):
     poblacion_paae = db.Column(db.Integer, nullable=False, default=0)
     dias_habiles = db.Column(db.Integer, nullable=False, default=20)
 
+    __table_args__ = (db.CheckConstraint("fecha_inicio < fecha_fin", name="chk_fechas_periodo"),)
+
 
 class AreaEdificio(db.Model):
     __tablename__ = "area_edificio"
@@ -69,6 +71,9 @@ class RegistroAmbiental(db.Model):
     observaciones = db.Column(db.Text, nullable=True)
     fecha_registro = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
+    # Índice de db/schema.sql para las consultas por periodo y recurso (RNF7)
+    __table_args__ = (db.Index("idx_registro_periodo_recurso", "id_periodo", "id_recurso"),)
+
 
 class EvidenciaDocumental(db.Model):
     __tablename__ = "evidencia_documental"
@@ -92,6 +97,9 @@ class HuellaCarbono(db.Model):
     id_factor = db.Column(db.Integer, db.ForeignKey("factor_emision_conversion.id_factor"), nullable=False)
     emision_kg_co2e = db.Column(db.Numeric(14, 4), nullable=False)
     fecha_calculo = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    # Índice de db/schema.sql para sumar la huella por periodo (RNF7)
+    __table_args__ = (db.Index("idx_huella_periodo", "id_periodo"),)
 
 
 class MetaReduccion(db.Model):

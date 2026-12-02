@@ -1,4 +1,16 @@
+"""Datos semilla de EcoCampus: roles, usuarios de prueba y catálogos.
+
+    SEED_PASSWORD=MiClave2026 python seed.py
+
+El repositorio es público, así que las contraseñas NO se escriben aquí: todas las cuentas de
+prueba usan SEED_PASSWORD; si no se define, se genera una al azar y se imprime una sola vez.
+Solo se crean los registros que faltan; los existentes no se modifican.
+"""
+
+import os
+import secrets
 from datetime import date
+
 from app import create_app
 from app.extensions import db
 from app.models.auth_models import Rol, Usuario
@@ -9,7 +21,18 @@ from app.models.dominio_models import (
     FactorEmisionConversion,
     CatRecomendacion,
 )
-from app.services.auth_service import BcryptHash
+from app.services.auth_service import BcryptHash, validar_politica_contrasena
+
+
+def _password_semilla():
+    password = os.getenv("SEED_PASSWORD")
+    if password:
+        if not validar_politica_contrasena(password):
+            raise SystemExit("SEED_PASSWORD debe tener 8+ caracteres, una mayúscula y un número.")
+        return password
+    password = f"Eco{secrets.token_urlsafe(9)}1"
+    print(f"SEED_PASSWORD no está definida. Contraseña generada para las cuentas nuevas: {password}")
+    return password
 
 
 def ejecutar_seed():
@@ -32,24 +55,25 @@ def ejecutar_seed():
             roles_map[nombre] = rol.id_rol
 
         usuarios_data = [
-            ("Ana Torres Ríos", "a.torres@escuela.edu.mx", "AdminEco2026", "ADMINISTRADOR", "Sistemas", "ACTIVA"),
-            ("Dra. Patricia Vega", "p.vega@escuela.edu.mx", "Directivo2026", "DIRECTIVO", "Dirección", "ACTIVA"),
-            ("Luis Ramírez Ortega", "l.ramirez@escuela.edu.mx", "Captura2026", "CAPTURISTA", "Mantenimiento", "ACTIVA"),
-            ("Mariana Cruz", "m.cruz@escuela.edu.mx", "Captura2026", "CAPTURISTA", "Servicios generales", "ACTIVA"),
-            ("Ricardo Peña", "r.pena@escuela.edu.mx", "Captura2026", "CAPTURISTA", "Cafetería", "INACTIVA"),
+            ("Ana Torres Ríos", "a.torres@escuela.edu.mx", "ADMINISTRADOR", "Sistemas", "ACTIVA"),
+            ("Dra. Patricia Vega", "p.vega@escuela.edu.mx", "DIRECTIVO", "Dirección", "ACTIVA"),
+            ("Luis Ramírez Ortega", "l.ramirez@escuela.edu.mx", "CAPTURISTA", "Mantenimiento", "ACTIVA"),
+            ("Mariana Cruz", "m.cruz@escuela.edu.mx", "CAPTURISTA", "Servicios generales", "ACTIVA"),
+            ("Ricardo Peña", "r.pena@escuela.edu.mx", "CAPTURISTA", "Cafetería", "INACTIVA"),
         ]
-        for nombre, correo, password, rol_nom, area, estado in usuarios_data:
-            if not Usuario.query.filter_by(correo_electronico=correo).first():
-                db.session.add(
-                    Usuario(
-                        id_rol=roles_map[rol_nom],
-                        nombre_completo=nombre,
-                        correo_electronico=correo,
-                        password_hash=BcryptHash.generar_hash(password),
-                        area_adscripcion=area,
-                        estado_cuenta=estado,
-                    )
+        faltantes = [u for u in usuarios_data if not Usuario.query.filter_by(correo_electronico=u[1]).first()]
+        password = _password_semilla() if faltantes else None
+        for nombre, correo, rol_nom, area, estado in faltantes:
+            db.session.add(
+                Usuario(
+                    id_rol=roles_map[rol_nom],
+                    nombre_completo=nombre,
+                    correo_electronico=correo,
+                    password_hash=BcryptHash.generar_hash(password),
+                    area_adscripcion=area,
+                    estado_cuenta=estado,
                 )
+            )
 
         areas_data = [
             ("CFE - Campus", "Campus General"),
