@@ -1,5 +1,3 @@
-/** Registros de consumo de prueba (los mismos de la pantalla "Consultar registros" del diseño). */
-// En mocks, evidenciaUrl apunta a un archivo cualquiera de /public; el backend dará la URL real.
 // prettier-ignore
 export const REGISTROS_MOCK = [
   { id: 412, folio: 'R-0412', tipo: 'electricidad', periodo: '2026-10', periodoAbierto: true, area: 'CFE · Campus', cantidad: 41200, kgCO2e: 18293, validacion: 'fuera_de_rango_justificado', capturistaId: 2, capturista: 'L. Ramírez', evidenciaUrl: '/favicon.svg' },

@@ -125,7 +125,8 @@
   box-shadow: var(--focus-ring);
   outline: none;
 }
-.input[aria-invalid='true'] {
+.input[aria-invalid='true'],
+.select[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
 .select {
@@ -138,6 +139,81 @@
 .field-error {
   font-size: var(--text-xs);
   color: var(--color-danger);
+}
+.field-hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+/* Úsalo junto con .input:  <textarea class="input textarea"> */
+.textarea {
+  height: auto;
+  min-height: 88px;
+  padding: 10px var(--space-3);
+  line-height: 1.5;
+  resize: vertical;
+}
+/* Números alineados a la derecha (cantidades) */
+.input-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* Input con unidad al final:  <div class="input-unit"><input class="input"><span>kWh</span></div> */
+.input-unit {
+  position: relative;
+}
+.input-unit .input {
+  padding-right: 56px;
+}
+.input-unit > span {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  transform: translateY(-50%);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+/* Tarjetas de opción (radio con título y descripción). Ej.: tipo de ingreso, rol de usuario */
+.option-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+.option-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--space-3) 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.option-card:hover {
+  border-color: var(--color-primary);
+}
+.option-card:has(input:checked) {
+  background: var(--color-primary-softer);
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.option-card:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+.option-card input {
+  margin-top: 3px;
+  accent-color: var(--color-primary);
+}
+.option-card-title {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.option-card-desc {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 /* Input con botón dentro (p. ej. mostrar contraseña) */
 .input-group {
@@ -210,8 +286,39 @@
   font-weight: 600;
 }
 
+/* ---------- Pestañas (sub-navegación, como en "Factores y parámetros") ----------
+ * Con RouterLink, la pestaña activa recibe aria-current="page" automáticamente. */
+.tabs {
+  display: flex;
+  gap: var(--space-6);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 10px 2px;
+  border-bottom: 2px solid transparent;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tab:hover {
+  color: var(--color-text);
+}
+.tab[aria-current='page'] {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 /* ---------- Tablas ---------- */
 .table-wrapper {
+  position: relative; /* contiene los .sr-only (absolute) para que no ensanchen la página */
   overflow-x: auto;
 }
 .table {
@@ -279,4 +386,15 @@
 .text-success {
   color: var(--color-success);
   font-weight: 600;
+}
+/* Botón o enlace con apariencia de link subrayado (p. ej. "Cancelar") */
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
 }
