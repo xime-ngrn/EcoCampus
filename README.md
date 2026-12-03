@@ -159,9 +159,9 @@ Cálculo de la huella de carbono, visualización, comparativos, recomendaciones 
 | RF16 | Comparar entre periodos | Alta | Dos o más periodos o áreas lado a lado, con su variación, en valores absolutos y normalizados por persona y por día hábil. |
 | RF19 | Mostrar recomendaciones | Baja | Catálogo de buenas prácticas por rubro; muestra primero las de rubros con metas en rojo o con mayor aumento. |
 | RF20 | Generar reporte en PDF | Media | Reporte con indicadores, gráficas, huella y avance de metas. Incluye el reporte trimestral con indicadores del PIECC-IPN. |
-| RF21 | Exportar datos a CSV | Baja | El administrador exporta los registros de un periodo a `.csv`. |
+| RF21 | Exportar datos a Excel | Baja | El administrador exporta los registros de un periodo a `.xlsx`. |
  
-**Entregables:** servicio de cálculo de huella, endpoints de indicadores agregados, dashboard en Vue con Chart.js (RNF7: carga en ≤ 10 s con 5,000 registros), generadores de PDF y CSV, catálogo de recomendaciones precargado.
+**Entregables:** servicio de cálculo de huella, endpoints de indicadores agregados, dashboard en Vue con Chart.js (RNF7: carga en ≤ 10 s con 5,000 registros), generadores de PDF y Excel, catálogo de recomendaciones precargado.
 
 ---
 
@@ -271,6 +271,7 @@ hace falta CORS. La base de datos es un servicio PostgreSQL de Railway.
 | `FRONTEND_URL` | URL pública del servicio (`https://…up.railway.app`); arma el enlace de recuperación de contraseña |
 | `RESEND_API_KEY` | Llave de [Resend](https://resend.com) (`re_…`) para el correo de recuperación (RF3). Railway no permite SMTP |
 | `RESEND_FROM` | Remitente. Sin dominio verificado: `EcoCampus <onboarding@resend.dev>` |
+| `EVIDENCIAS_DIR` | Carpeta de las evidencias (RF11) dentro de un **volumen** de Railway, p. ej. `/data/evidencias` con el volumen montado en `/data` |
 
 > **Resend en el plan gratuito** (100 correos/día): sin un dominio verificado solo entrega al correo
 > con el que se creó la cuenta de Resend; a cualquier otro destinatario responde 403 y el backend lo
@@ -294,8 +295,11 @@ El código siempre lee la variable `DATABASE_URL`; lo único que cambia es su va
 
 - Cada deploy corre `flask db upgrade` automáticamente si existe la carpeta `backend/migrations/`.
   Por eso **toda migración debe subirse a Git** junto con el cambio del modelo.
-- El disco del contenedor se borra en cada deploy. Las evidencias (RF11) deben guardarse en un
-  volumen de Railway o en un almacenamiento externo, no en una carpeta local del backend.
+- El disco del contenedor se borra en cada deploy. Las evidencias (RF11) se guardan en la carpeta
+  `EVIDENCIAS_DIR`, que en Railway debe estar dentro de un volumen (ver la tabla de variables).
+  En tu computadora, si no la defines, se usa `backend/instance/evidencias/` (ignorada por Git).
+  Como la base es compartida, una evidencia subida desde tu computadora queda registrada, pero su
+  archivo solo existe en tu máquina; al pedirlo desde otro lugar, la API responde 404.
 - Para probar la imagen en tu máquina: `docker build -t ecocampus .` y
   `docker run --rm -p 8000:8000 -e PORT=8000 ecocampus` → http://localhost:8000
 
