@@ -16,7 +16,7 @@ const router = createRouter({
     {
       path: '/recuperar',
       name: 'recuperar',
-      component: () => import('@/views/EnConstruccionView.vue'),
+      component: () => import('@/views/auth/RecuperarView.vue'),
       meta: { title: 'Recuperar acceso', public: true },
     },
 
