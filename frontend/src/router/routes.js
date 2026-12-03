@@ -40,8 +40,28 @@ export const appRoutes = [
   {
     path: 'registrar-consumo',
     name: 'registrar-consumo',
-    component: EnConstruccion,
+    redirect: { name: 'consumo-electricidad' },
     meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
+    children: [
+      {
+        path: 'electricidad',
+        name: 'consumo-electricidad',
+        component: () => import('@/views/captura/RegistrarElectricidadView.vue'),
+        meta: { title: 'Registrar consumo eléctrico' },
+      },
+      {
+        path: 'agua',
+        name: 'consumo-agua',
+        component: EnConstruccion,
+        meta: { title: 'Registrar consumo de agua' },
+      },
+      {
+        path: 'papel',
+        name: 'consumo-papel',
+        component: EnConstruccion,
+        meta: { title: 'Registrar consumo de papel' },
+      },
+    ],
   },
   {
     path: 'registrar-residuos',
@@ -56,7 +76,6 @@ export const appRoutes = [
     meta: { title: 'Mis registros', icon: List, roles: [CAPTURISTA] },
   },
   {
-    // ✅ EJEMPLO 2: pantalla terminada
     path: 'registros',
     name: 'registros',
     component: () => import('@/views/registros/ConsultarRegistrosView.vue'),

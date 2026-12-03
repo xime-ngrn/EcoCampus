@@ -4,6 +4,7 @@
  *
  *   api.get('/registros', { params: { tipo: 'agua' } })
  *   api.post('/auth/login', { correo, password })
+ *   api.post('/registros/electricidad', formData)   ← con archivos, manda un FormData
  */
 import { leerSesion } from '@/utils/session'
 
@@ -28,8 +29,10 @@ async function request(method, ruta, { params, body } = {}) {
     if (valor !== undefined && valor !== null && valor !== '') url.searchParams.set(clave, valor)
   })
 
+  // FormData (archivos) se manda tal cual: el navegador pone el Content-Type con su "boundary"
+  const esFormData = body instanceof FormData
   const headers = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !esFormData) headers['Content-Type'] = 'application/json'
   const token = leerSesion()?.token
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -38,7 +41,7 @@ async function request(method, ruta, { params, body } = {}) {
     respuesta = await fetch(url, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: esFormData || body === undefined ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError('No se pudo conectar con el servidor. Revisa que el backend esté corriendo.')
