@@ -4,6 +4,7 @@ from ..services.errores import ReglaNegocioError
 from .auth import bp as auth_bp
 from .catalogos import bp as catalogos_bp
 from .cierre_sesion import bp as cierre_sesion_bp
+from .exportaciones import bp as exportaciones_bp
 from .health import bp as health_bp
 from .historial import bp as historial_bp
 from .metas import bp as metas_bp
@@ -22,6 +23,7 @@ def register_blueprints(app):
     app.register_blueprint(catalogos_bp, url_prefix="/api/catalogos")  # RF8 (y metas)
     app.register_blueprint(registros_bp, url_prefix="/api")  # RF8, RF11
     app.register_blueprint(metas_bp, url_prefix="/api/metas")  # RF17
+    app.register_blueprint(exportaciones_bp, url_prefix="/api/exportaciones")  # RF21
 
     # Los servicios lanzan ReglaNegocioError; aquí se convierte en {"mensaje": ...} con su HTTP
     @app.errorhandler(ReglaNegocioError)

@@ -127,7 +127,7 @@ export const appRoutes = [
   {
     path: 'reportes',
     name: 'reportes',
-    component: EnConstruccion,
+    component: () => import('@/views/reportes/ReportesView.vue'),
     meta: { title: 'Reportes y exportación', icon: Download, roles: [ADMIN, DIRECTIVO] },
   },
   {
