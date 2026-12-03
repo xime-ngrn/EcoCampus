@@ -103,7 +103,7 @@ export const appRoutes = [
   {
     path: 'metas',
     name: 'metas',
-    component: EnConstruccion,
+    component: () => import('@/views/metas/MetasView.vue'),
     meta: { title: 'Metas de reducción', icon: Target, roles: [DIRECTIVO] },
   },
   {
