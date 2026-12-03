@@ -3,20 +3,25 @@
  * RF8 · Registrar consumo eléctrico   (diseño basado en "Registrar residuos", Ilustración 66)
  *
  * Entrada:  tipo de ingreso (lectura directa o estimación proxy), kWh o inventario de equipos,
- *           periodo, observaciones y evidencia.
+ *           periodo abierto (RF5), área, observaciones y evidencia (RF11).
  * Salida:   confirmación del registro con folio, kWh y kg CO₂e.
  *
  * Flujo:
- *  1. Carga los periodos abiertos y el catálogo (medidores, áreas, rangos y factor de emisión)
+ *  1. Carga los periodos abiertos (RF5) y el catálogo (áreas, rango esperado y factor de emisión)
  *  2. Lectura directa → kWh del recibo/medidor.
  *     Estimación     → kWh = Σ (cantidad × potencia × horas × días) / 1,000
  *  3. Valida en vivo; si el consumo sale del rango esperado, pide justificación
- *  4. Envía al servicio y muestra la confirmación
+ *  4. Envía al servicio (el backend recalcula kWh y emisiones) y muestra la confirmación
  *  5. Si hay cambios sin guardar, pregunta antes de salir de la pantalla
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { CircleCheck, CircleExclamationPoint, TriangleExclamationPoint } from '@lucide/vue'
+import {
+  CircleCheck,
+  CircleExclamationPoint,
+  Paperclip,
+  TriangleExclamationPoint,
+} from '@lucide/vue'
 
 import InventarioEquipos from '@/components/captura/InventarioEquipos.vue'
 import ResumenEmisiones from '@/components/captura/ResumenEmisiones.vue'
@@ -27,9 +32,10 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import { LIMITES_ELECTRICIDAD as LIMITES, TIPOS_INGRESO } from '@/constants/electricidad'
 import { VALIDACIONES } from '@/constants/registros'
 import { obtenerCatalogoElectricidad } from '@/services/catalogosService'
-import { listarPeriodosAbiertos } from '@/services/periodosService'
-import { registrarConsumoElectrico } from '@/services/registrosService'
-import { calcularEmisiones, diasDelMes, diasHabiles } from '@/utils/calculos'
+import { listarPeriodos } from '@/services/periodosService'
+import { guardarArchivo } from '@/services/api'
+import { descargarEvidencia, registrarConsumoElectrico } from '@/services/registrosService'
+import { calcularEmisiones, diasNaturales } from '@/utils/calculos'
 import {
   crearEquipo,
   kwhDeEquipo,
@@ -38,18 +44,17 @@ import {
   validarEquipo,
 } from '@/utils/electricidad'
 import {
-  capitalizar,
   formatearCantidad,
   formatearFecha,
-  formatearMesLargo,
   formatearNumero,
+  formatearTamanoArchivo,
 } from '@/utils/format'
 
 const router = useRouter()
 
 // ---------- 1. Datos de apoyo (periodos y catálogo) ----------
 const periodos = ref([])
-const catalogo = ref(null) // { medidores, areas, factor }
+const catalogo = ref(null) // { areas, rangoKwh, factor }
 const cargando = ref(true)
 const errorCarga = ref('')
 
@@ -58,7 +63,7 @@ async function cargarDatos() {
   errorCarga.value = ''
   try {
     const [abiertos, catalogoElectricidad] = await Promise.all([
-      listarPeriodosAbiertos({ tipo: 'electricidad' }),
+      listarPeriodos({ estado: 'abierto' }),
       obtenerCatalogoElectricidad(),
     ])
     periodos.value = abiertos
@@ -79,12 +84,11 @@ function formularioVacio() {
   return {
     tipoIngreso: 'lectura',
     periodoId: primerPeriodo?.id ?? '',
-    // Lectura directa
-    medidorId: '',
-    kwh: null,
-    // Estimación proxy
     areaId: '',
-    equipos: [crearEquipo(primerPeriodo ? diasHabiles(primerPeriodo.mes) : null)],
+    // Lectura directa
+    kwh: null,
+    // Estimación proxy (días de uso sugeridos = días hábiles del periodo)
+    equipos: [crearEquipo(primerPeriodo?.diasHabiles ?? null)],
     // Comunes
     observaciones: '',
     evidencia: null,
@@ -95,16 +99,15 @@ const form = reactive(formularioVacio())
 
 const esLectura = computed(() => form.tipoIngreso === 'lectura')
 const periodo = computed(() => periodos.value.find((p) => p.id === form.periodoId) ?? null)
-const diasPorDefecto = computed(() => (periodo.value ? diasHabiles(periodo.value.mes) : null))
-const diasMax = computed(() => (periodo.value ? diasDelMes(periodo.value.mes) : 31))
+const diasPorDefecto = computed(() => periodo.value?.diasHabiles ?? null)
+// Un equipo no puede usarse más días de los que dura el periodo (el backend aplica la misma regla)
+const diasMax = computed(() =>
+  periodo.value ? diasNaturales(periodo.value.fechaInicio, periodo.value.fechaFin) : 31,
+)
 
-// Medidor (lectura) o área (estimación) elegido, con su rango esperado de kWh
-const ubicacion = computed(() => {
-  if (!catalogo.value) return null
-  return esLectura.value
-    ? (catalogo.value.medidores.find((m) => m.id === form.medidorId) ?? null)
-    : (catalogo.value.areas.find((a) => a.id === form.areaId) ?? null)
-})
+// Área (o medidor) elegida y rango esperado de kWh del catálogo
+const ubicacion = computed(() => catalogo.value?.areas.find((a) => a.id === form.areaId) ?? null)
+const rangoKwh = computed(() => catalogo.value?.rangoKwh ?? null)
 
 // ---------- 3. Cálculos en vivo ----------
 const kwhTotal = computed(() => {
@@ -123,7 +126,7 @@ const desglose = computed(() =>
 )
 
 const fueraDeRango = computed(() => {
-  const rango = ubicacion.value?.rangoKwh
+  const rango = rangoKwh.value
   if (!rango || kwhTotal.value <= 0) return false
   return kwhTotal.value < rango.min || kwhTotal.value > rango.max
 })
@@ -138,19 +141,16 @@ const erroresEquipos = computed(() =>
 const errores = computed(() => {
   const e = {}
   if (!periodo.value) e.periodoId = 'Elige el periodo.'
+  if (!form.areaId) e.areaId = esLectura.value ? 'Elige el medidor o área.' : 'Elige el área.'
 
   if (esLectura.value) {
-    if (!form.medidorId) e.medidorId = 'Elige el medidor.'
     if (form.kwh === null || form.kwh === '') e.kwh = 'Escribe el consumo del periodo.'
     else if (!(form.kwh > 0 && form.kwh <= LIMITES.kwhMax)) {
       e.kwh = `Debe ser mayor a 0 y máximo ${formatearNumero(LIMITES.kwhMax)} kWh.`
     }
     if (!form.evidencia) e.evidencia = 'Adjunta el recibo de CFE o la foto del medidor.'
-  } else {
-    if (!form.areaId) e.areaId = 'Elige el área.'
-    if (erroresEquipos.value.some((fila) => Object.keys(fila).length)) {
-      e.equipos = 'Revisa los datos del inventario.'
-    }
+  } else if (erroresEquipos.value.some((fila) => Object.keys(fila).length)) {
+    e.equipos = 'Revisa los datos del inventario.'
   }
 
   if (fueraDeRango.value && !form.observaciones.trim()) {
@@ -161,9 +161,14 @@ const errores = computed(() => {
 
 const esValido = computed(() => Object.keys(errores.value).length === 0)
 
+// Errores por campo que regresó el backend (422). Se borran en cuanto se cambia el formulario.
+const erroresServidor = ref({})
+watch(form, () => (erroresServidor.value = {}), { deep: true })
+
 /** Mensaje de error de un campo, solo si ya se intentó guardar. */
 function errorDe(campo) {
-  return intentado.value ? (errores.value[campo] ?? '') : ''
+  if (!intentado.value) return ''
+  return errores.value[campo] ?? erroresServidor.value[campo] ?? ''
 }
 
 // ---------- 5. Guardar ----------
@@ -176,6 +181,7 @@ const confirmacion = ref(null) // respuesta del servicio + resumen para mostrar
 async function guardar() {
   intentado.value = true
   errorEnvio.value = ''
+  erroresServidor.value = {}
   if (!esValido.value) {
     await nextTick()
     formulario.value?.querySelector('[aria-invalid="true"]')?.focus()
@@ -188,7 +194,7 @@ async function guardar() {
     confirmacion.value = {
       ...respuesta,
       detalle: [
-        capitalizar(formatearMesLargo(periodo.value.mes)),
+        periodo.value.nombre,
         ubicacion.value.nombre,
         TIPOS_INGRESO[form.tipoIngreso].etiqueta,
       ].join(' · '),
@@ -196,6 +202,8 @@ async function guardar() {
     await nextTick()
     tituloConfirmacion.value?.focus()
   } catch (e) {
+    // 422: el backend marca los campos con error; se muestran junto a cada campo
+    erroresServidor.value = e.datos?.errores ?? {}
     errorEnvio.value = e.message
   } finally {
     enviando.value = false
@@ -207,13 +215,13 @@ function armarDatos() {
   const comunes = {
     periodoId: form.periodoId,
     tipoIngreso: form.tipoIngreso,
+    areaId: form.areaId,
     observaciones: form.observaciones.trim(),
   }
-  if (esLectura.value) return { ...comunes, medidorId: form.medidorId, kwh: form.kwh }
+  if (esLectura.value) return { ...comunes, kwh: form.kwh }
 
   return {
     ...comunes,
-    areaId: form.areaId,
     equipos: form.equipos.map(({ tipo, descripcion, cantidad, potenciaW, horasDia, dias }) => ({
       tipo,
       descripcion: descripcion.trim(),
@@ -229,15 +237,26 @@ function registrarOtro() {
   Object.assign(form, formularioVacio())
   intentado.value = false
   errorEnvio.value = ''
+  errorEvidencia.value = ''
   confirmacion.value = null
+}
+
+// RF11: el archivo guardado en el servidor (se descarga con el token de la sesión)
+const errorEvidencia = ref('')
+async function verEvidencia(evidencia) {
+  errorEvidencia.value = ''
+  try {
+    guardarArchivo(await descargarEvidencia(evidencia))
+  } catch (e) {
+    errorEvidencia.value = e.message
+  }
 }
 
 // ---------- 6. Cambios sin guardar ----------
 const sucio = computed(() => {
   if (confirmacion.value) return false
-  const { medidorId, kwh, areaId, observaciones, evidencia, equipos } = form
+  const { kwh, areaId, observaciones, evidencia, equipos } = form
   return Boolean(
-    medidorId ||
     kwh ||
     areaId ||
     observaciones.trim() ||
@@ -281,8 +300,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
       <template v-if="periodo" #acciones>
         <span class="badge badge-success periodo-badge">
           <span class="punto" aria-hidden="true" />
-          Periodo abierto: {{ capitalizar(formatearMesLargo(periodo.mes)) }} · cierra
-          {{ formatearFecha(periodo.cierre) }}
+          Periodo abierto: {{ periodo.nombre }} · termina el {{ formatearFecha(periodo.fechaFin) }}
         </span>
       </template>
     </PageHeader>
@@ -306,7 +324,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
       <div class="alert alert-warning" role="status">
         <TriangleExclamationPoint :size="18" aria-hidden="true" />
         <p>
-          <strong>No hay un periodo de captura abierto para electricidad.</strong>
+          <strong>No hay un periodo de captura abierto.</strong>
           El administrador debe abrirlo en «Periodos de registro».
         </p>
       </div>
@@ -321,6 +339,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
         <p class="text-muted">
           Ya está disponible para la huella de carbono, los indicadores y los reportes.
         </p>
+        <p v-for="evidencia in confirmacion.evidencias" :key="evidencia.id" class="evidencia">
+          <Paperclip :size="14" aria-hidden="true" />
+          Evidencia adjunta:
+          <button type="button" class="link" @click="verEvidencia(evidencia)">
+            {{ evidencia.nombre }}
+          </button>
+          <span class="text-muted">({{ formatearTamanoArchivo(evidencia.bytes) }})</span>
+        </p>
+        <p v-if="errorEvidencia" class="field-error">{{ errorEvidencia }}</p>
       </div>
       <dl class="confirmacion-datos">
         <div>
@@ -380,33 +407,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
                 :aria-invalid="Boolean(errorDe('periodoId'))"
               >
                 <option v-for="p in periodos" :key="p.id" :value="p.id">
-                  {{ capitalizar(formatearMesLargo(p.mes)) }}
+                  {{ p.nombre }}
                 </option>
               </select>
               <p v-if="errorDe('periodoId')" class="field-error">{{ errorDe('periodoId') }}</p>
             </div>
 
-            <div v-if="esLectura" class="field">
-              <label class="label" for="medidor">Medidor</label>
-              <select
-                id="medidor"
-                v-model="form.medidorId"
-                class="select"
-                :aria-invalid="Boolean(errorDe('medidorId'))"
-                :aria-describedby="errorDe('medidorId') ? 'medidor-error' : undefined"
-              >
-                <option value="" disabled>Selecciona el medidor…</option>
-                <option v-for="m in catalogo.medidores" :key="m.id" :value="m.id">
-                  {{ m.nombre }}
-                </option>
-              </select>
-              <p v-if="errorDe('medidorId')" id="medidor-error" class="field-error">
-                {{ errorDe('medidorId') }}
-              </p>
-            </div>
-
-            <div v-else class="field">
-              <label class="label" for="area">Área</label>
+            <div class="field">
+              <label class="label" for="area">{{ esLectura ? 'Medidor o área' : 'Área' }}</label>
               <select
                 id="area"
                 v-model="form.areaId"
@@ -414,7 +422,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
                 :aria-invalid="Boolean(errorDe('areaId'))"
                 :aria-describedby="errorDe('areaId') ? 'area-error' : undefined"
               >
-                <option value="" disabled>Selecciona el área…</option>
+                <option value="" disabled>
+                  {{ esLectura ? 'Selecciona el medidor o área…' : 'Selecciona el área…' }}
+                </option>
                 <option v-for="a in catalogo.areas" :key="a.id" :value="a.id">
                   {{ a.nombre }}
                 </option>
@@ -469,11 +479,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
           <div v-if="fueraDeRango" class="alert alert-warning" role="status">
             <TriangleExclamationPoint :size="18" aria-hidden="true" />
             <p>
-              <strong>Consumo fuera del rango esperado</strong> para «{{ ubicacion.nombre }}» ({{
-                formatearCantidad(ubicacion.rangoKwh.min)
+              <strong>Consumo fuera del rango esperado</strong> ({{
+                formatearCantidad(rangoKwh.min)
               }}
-              – {{ formatearCantidad(ubicacion.rangoKwh.max) }} kWh). Verifica la captura; si es
-              correcta, explica el motivo en observaciones.
+              – {{ formatearCantidad(rangoKwh.max) }} kWh). Verifica la captura; si es correcta,
+              explica el motivo en observaciones.
             </p>
           </div>
 
@@ -533,7 +543,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
         :cantidad="kwhTotal"
         unidad="kWh"
         :factor="catalogo.factor"
-        :rango="ubicacion?.rangoKwh"
+        :rango="rangoKwh"
         :desglose="desglose"
         titulo-desglose="Desglose por equipo"
       >
@@ -575,6 +585,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
 </template>
 
 <style scoped>
+.evidencia {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
 .periodo-badge {
   padding: 6px var(--space-3);
 }

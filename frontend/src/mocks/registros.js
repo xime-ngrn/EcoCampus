@@ -1,3 +1,4 @@
+// prettier-ignore
 export const REGISTROS_MOCK = [
   { id: 412, folio: 'R-0412', tipo: 'electricidad', periodo: '2026-10', periodoAbierto: true, area: 'CFE · Campus', cantidad: 41200, kgCO2e: 18293, validacion: 'fuera_de_rango_justificado', capturistaId: 2, capturista: 'L. Ramírez', evidenciaUrl: '/favicon.svg' },
   { id: 411, folio: 'R-0411', tipo: 'agua', periodo: '2026-10', periodoAbierto: true, area: 'M-01 · Edificio principal', cantidad: 366, kgCO2e: 126, validacion: 'valido', capturistaId: 4, capturista: 'M. Cruz', evidenciaUrl: '/favicon.svg' },

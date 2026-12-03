@@ -27,10 +27,20 @@ Piezas reutilizables que trae:
 | `components/ui/FileDropzone.vue` | Subir evidencia (arrastrar o seleccionar) con validación de formato y tamaño |
 | `components/captura/ResumenEmisiones.vue` | Panel lateral: consumo, kg CO₂e, rango esperado, desglose y "Cómo se calcula" |
 | `components/captura/TiposConsumoNav.vue` | Pestañas Electricidad / Agua / Papel |
-| `utils/calculos.js` | `calcularEmisiones`, `diasDelMes`, `diasHabiles` |
+| `utils/calculos.js` | `calcularEmisiones`, `diasNaturales` (días de uso máximos de un periodo) |
 
 Agua y papel ya tienen ruta (`consumo-agua`, `consumo-papel` en `router/routes.js`): solo
 cambia su `component` y agrega `<TiposConsumoNav />` debajo del `PageHeader`.
+
+Ya está conectada al backend real:
+
+- **Periodos (RF5):** `listarPeriodos({ estado: 'abierto' })`. Los días de uso sugeridos son los
+  `diasHabiles` del periodo y el máximo es su duración en días naturales.
+- **Catálogo:** `GET /api/catalogos/electricidad` → áreas, `rangoKwh` y factor vigente.
+- **Registro (RF8):** `POST /api/registros/electricidad` (multipart). El backend recalcula kWh y
+  emisiones, exige periodo abierto y permite un solo registro por área y periodo.
+- **Evidencias (RF11):** revisa formato, tamaño **y firma** del archivo (un `.exe` renombrado a
+  `.pdf` no pasa). Más evidencias: `adjuntarEvidencia()`; descarga: `descargarEvidencia()`.
 
 ## 📁 Estructura
 

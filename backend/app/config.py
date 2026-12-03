@@ -29,8 +29,15 @@ class Config:
     # en desarrollo queda vacía y el frontend lo sirve Vite.
     FRONTEND_DIST = os.getenv("FRONTEND_DIST")
 
-    # Evidencias (PDF/JPG/PNG) – máximo 5 MB
-    MAX_CONTENT_LENGTH = 5 * 1024 * 1024
+    # Evidencias documentales (RF11): PDF, JPG o PNG de hasta 5 MB por archivo. La petición
+    # completa puede pesar un poco más (el archivo + los datos del registro en el mismo envío).
+    EVIDENCIA_MAX_BYTES = 5 * 1024 * 1024
+    MAX_CONTENT_LENGTH = 6 * 1024 * 1024
+    # Carpeta de los archivos. En Railway debe apuntar a un VOLUMEN (el disco del contenedor se
+    # borra en cada deploy), p. ej. EVIDENCIAS_DIR=/data/evidencias con el volumen en /data.
+    EVIDENCIAS_DIR = os.getenv("EVIDENCIAS_DIR") or os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "instance", "evidencias"
+    )
 
     # Recuperación de contraseña (RF3): correos con la API de Resend (Railway no permite SMTP).
     # Sin RESEND_API_KEY no se envía nada y el enlace se escribe en el log del backend (desarrollo).
@@ -50,3 +57,4 @@ class TestConfig(Config):
     BCRYPT_ROUNDS = 4  # el mínimo de bcrypt: las pruebas no necesitan hashes lentos
     RESEND_API_KEY = None  # las pruebas nunca llaman a Resend de verdad
     FRONTEND_URL = "http://frontend.test"
+    EVIDENCIAS_DIR = None  # cada prueba usa su propia carpeta temporal (tmp_path)

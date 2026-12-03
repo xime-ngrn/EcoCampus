@@ -1,18 +1,24 @@
+/** Catálogos de prueba (solo con VITE_USE_MOCKS=true). Las áreas son las de seed.py. */
+// prettier-ignore
+export const AREAS_MOCK = [
+  { id: 4, nombre: 'Biblioteca', tipoEspacio: 'Servicios Educativos' },
+  { id: 7, nombre: 'Cafetería', tipoEspacio: 'Servicios' },
+  { id: 1, nombre: 'CFE - Campus', tipoEspacio: 'Campus General' },
+  { id: 5, nombre: 'Control escolar', tipoEspacio: 'Administrativo' },
+  { id: 3, nombre: 'Laboratorios de Cómputo', tipoEspacio: 'Laboratorio' },
+  { id: 2, nombre: 'M-01 - Edificio principal', tipoEspacio: 'Edificio Académico' },
+  { id: 6, nombre: 'Patio norte', tipoEspacio: 'Almacén Temporal / Acopio' },
+]
+
+/** Misma forma que responde GET /api/catalogos/electricidad */
 export const CATALOGO_ELECTRICIDAD_MOCK = {
-  medidores: [
-    { id: 1, nombre: 'CFE · Campus', rangoKwh: { min: 15000, max: 40000 } },
-    { id: 2, nombre: 'CFE · Edificio de laboratorios', rangoKwh: { min: 2000, max: 9000 } },
-  ],
-  areas: [
-    { id: 11, nombre: 'Laboratorios', rangoKwh: { min: 500, max: 6000 } },
-    { id: 12, nombre: 'Centro de cómputo', rangoKwh: { min: 500, max: 5000 } },
-    { id: 13, nombre: 'Aulas', rangoKwh: { min: 300, max: 4000 } },
-    { id: 14, nombre: 'Oficinas administrativas', rangoKwh: { min: 200, max: 3000 } },
-  ],
+  areas: AREAS_MOCK,
+  rangoKwh: { min: 100, max: 80000 },
   factor: {
+    id: 1,
     valor: 0.444,
-    unidad: 'kg CO₂e/kWh',
-    fuente: 'CRE, SEN 2024',
+    unidad: 'kg CO2e/kWh',
+    fuente: 'CRE, SEN 2024 / SEMARNAT COA 2026',
     vigenteDesde: '2026-03-01',
   },
 }

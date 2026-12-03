@@ -155,7 +155,8 @@ function alSoltar(evento) {
       </button>
     </div>
 
-    <p v-if="error && !archivo" :id="idError" class="field-error">{{ error }}</p>
+    <!-- También con archivo elegido: el backend puede rechazarlo (p. ej. si no es un PDF real) -->
+    <p v-if="error" :id="idError" class="field-error">{{ error }}</p>
   </div>
 </template>
 

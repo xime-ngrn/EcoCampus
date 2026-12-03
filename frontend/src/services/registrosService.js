@@ -1,6 +1,6 @@
 import { api, ApiError, USE_MOCKS, respuestaMock } from './api'
 import { CATALOGO_ELECTRICIDAD_MOCK } from '@/mocks/catalogos'
-import { PERIODOS_ABIERTOS_MOCK } from '@/mocks/periodos'
+import { PERIODOS_MOCK } from '@/mocks/periodos'
 import { REGISTROS_MOCK } from '@/mocks/registros'
 import { calcularEmisiones } from '@/utils/calculos'
 import { kwhEstimado } from '@/utils/electricidad'
@@ -56,26 +56,25 @@ export async function eliminarRegistro(id) {
 }
 
 /**
- * RF8 · Registra el consumo eléctrico de un periodo.
+ * RF8 · Registra el consumo eléctrico de un periodo. Solo Capturista.
  *
  *   POST /api/registros/electricidad          (multipart/form-data)
  *   Campos:
  *     datos      JSON con:
- *                  "periodoId":     1
+ *                  "periodoId":     4          ← un periodo ABIERTO (RF5)
  *                  "tipoIngreso":   "lectura" | "estimacion"
- *                  "medidorId":     1          ← solo lectura
+ *                  "areaId":        1          ← medidor o área (catálogo de áreas)
  *                  "kwh":           33860      ← solo lectura
- *                  "areaId":        11         ← solo estimación
  *                  "equipos":       [{ "tipo", "descripcion", "cantidad", "potenciaW", "horasDia", "dias" }]  ← solo estimación
  *                  "observaciones": "..."      ← obligatorio si el consumo sale del rango esperado
- *     evidencia  archivo PDF/JPG/PNG de máximo 5 MB (obligatorio en lectura directa)
+ *     evidencia  archivo PDF/JPG/PNG de máximo 5 MB (RF11; obligatorio en lectura directa)
  *
- *   201 → { "id", "folio", "kwh", "kgCO2e", "validacion" }
- *   409 → { "mensaje": "..." }  (ya existe un registro de ese medidor/área en el periodo, o el periodo cerró)
+ *   201 → { "id", "folio", "kwh", "kgCO2e", "validacion", "factor", "evidencias": [...] }
+ *   404 → el periodo no existe · 409 → el periodo está cerrado o ya hay un registro de esa área
  *   422 → { "mensaje": "...", "errores": { "campo": "..." } }
  *
- * El backend debe RECALCULAR los kWh de la estimación y las emisiones con el factor vigente
- * del periodo: nunca confíes en los números calculados en el navegador.
+ * El backend RECALCULA los kWh de la estimación y las emisiones con el factor vigente: los
+ * números del navegador son solo una vista previa.
  */
 export async function registrarConsumoElectrico(datos, evidencia = null) {
   if (USE_MOCKS) return registrarElectricidadMock(datos, evidencia)
@@ -86,42 +85,40 @@ export async function registrarConsumoElectrico(datos, evidencia = null) {
   return api.post('/registros/electricidad', formData)
 }
 
-// Simula lo que hará el backend: valida, recalcula, guarda y responde con el folio
+// Simula lo que hace el backend: valida, recalcula, guarda y responde con el folio
 function registrarElectricidadMock(datos, evidencia) {
-  const { medidores, areas, factor } = CATALOGO_ELECTRICIDAD_MOCK
-  const periodo = PERIODOS_ABIERTOS_MOCK.find((p) => p.id === datos.periodoId)
-  if (!periodo) {
+  const { areas, rangoKwh, factor } = CATALOGO_ELECTRICIDAD_MOCK
+  const periodo = PERIODOS_MOCK.find((p) => p.id === datos.periodoId)
+  if (periodo?.estado !== 'abierto') {
     return respuestaMock(null, { error: new ApiError('El periodo ya está cerrado.', 409) })
   }
 
-  const esLectura = datos.tipoIngreso === 'lectura'
-  const ubicacion = esLectura
-    ? medidores.find((m) => m.id === datos.medidorId)
-    : areas.find((a) => a.id === datos.areaId)
-
+  const area = areas.find((a) => a.id === datos.areaId)
+  const mes = periodo.fechaInicio.slice(0, 7) // los registros de prueba usan "AAAA-MM"
   const duplicado = registrosMock.some(
-    (r) => r.tipo === 'electricidad' && r.periodo === periodo.mes && r.area === ubicacion.nombre,
+    (r) => r.tipo === 'electricidad' && r.periodo === mes && r.area === area.nombre,
   )
   if (duplicado) {
-    const mensaje = `Ya existe un registro de electricidad de «${ubicacion.nombre}» en este periodo. Corrígelo desde Mis registros.`
+    const mensaje = `Ya existe un registro de electricidad de «${area.nombre}» en «${periodo.nombre}». Corrígelo desde Mis registros.`
     return respuestaMock(null, { error: new ApiError(mensaje, 409) })
   }
 
-  const kwh = Math.round((esLectura ? datos.kwh : kwhEstimado(datos.equipos)) * 10) / 10
-  const kgCO2e = Math.round(calcularEmisiones(kwh, factor.valor))
-  const { min, max } = ubicacion.rangoKwh
-  const validacion = kwh < min || kwh > max ? 'fuera_de_rango_justificado' : 'valido'
+  const esLectura = datos.tipoIngreso === 'lectura'
+  const kwh = Math.round((esLectura ? datos.kwh : kwhEstimado(datos.equipos)) * 100) / 100
+  const kgCO2e = Math.round(calcularEmisiones(kwh, factor.valor) * 10_000) / 10_000
+  const validacion =
+    kwh < rangoKwh.min || kwh > rangoKwh.max ? 'fuera_de_rango_justificado' : 'valido'
   const usuario = leerSesion()?.usuario
   const id = Math.max(0, ...registrosMock.map((r) => r.id)) + 1
 
   const registro = {
     id,
-    folio: `R-${String(id).padStart(4, '0')}`,
+    folio: `ELE-${String(id).padStart(6, '0')}`,
     tipo: 'electricidad',
     tipoIngreso: datos.tipoIngreso,
-    periodo: periodo.mes,
+    periodo: mes,
     periodoAbierto: true,
-    area: ubicacion.nombre,
+    area: area.nombre,
     cantidad: kwh,
     kgCO2e,
     validacion,
@@ -132,5 +129,47 @@ function registrarElectricidadMock(datos, evidencia) {
   }
   registrosMock = [registro, ...registrosMock]
 
-  return respuestaMock({ id, folio: registro.folio, kwh, kgCO2e, validacion }, { retraso: 700 })
+  return respuestaMock(
+    { id, folio: registro.folio, kwh, kgCO2e, validacion, factor, evidencias: [] },
+    { retraso: 700 },
+  )
+}
+
+/**
+ * RF11 · Evidencias de un registro. Administrador y Capturista.
+ *
+ *   GET /api/registros/:id/evidencias
+ *   200 → [{ "id", "registroId", "nombre", "formato": "pdf"|"jpg"|"png", "bytes", "tamanoMb",
+ *            "fechaCarga", "url" }]
+ */
+export async function listarEvidencias(registroId) {
+  if (USE_MOCKS) return respuestaMock([])
+  return api.get(`/registros/${registroId}/evidencias`)
+}
+
+/**
+ * RF11 · Adjunta otra evidencia a un registro de un periodo abierto (máximo 5 por registro).
+ * Solo quien capturó el registro o un administrador.
+ *
+ *   POST /api/registros/:id/evidencias      (multipart/form-data, campo "evidencia")
+ *   201 → la evidencia · 403 → no es tu registro · 409 → periodo cerrado o ya hay 5
+ *   422 → { "mensaje", "errores": { "evidencia": "..." } }   (formato, firma o tamaño inválidos)
+ */
+export async function adjuntarEvidencia(registroId, archivo) {
+  if (USE_MOCKS) {
+    return respuestaMock({ id: Date.now(), registroId, nombre: archivo.name, url: null })
+  }
+  const formData = new FormData()
+  formData.append('evidencia', archivo)
+  return api.post(`/registros/${registroId}/evidencias`, formData)
+}
+
+/**
+ * RF11 · Descarga el archivo de una evidencia (lleva el token, por eso no basta un <a href>).
+ *
+ *   GET /api/evidencias/:id/archivo
+ *   200 → el archivo · 404 → no existe, o se subió desde otra máquina y no está en este servidor
+ */
+export async function descargarEvidencia(evidencia) {
+  return api.descargar(evidencia.url.replace(/^\/api/, ''))
 }

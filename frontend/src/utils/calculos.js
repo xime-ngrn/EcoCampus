@@ -5,19 +5,11 @@ export function calcularEmisiones(consumo, factor) {
   return consumo * factor
 }
 
-/** Días que tiene el mes: "2026-10" → 31 */
-export function diasDelMes(anioMes) {
-  const [anio, mes] = anioMes.split('-').map(Number)
-  return new Date(anio, mes, 0).getDate()
-}
-
-/** Días hábiles (lunes a viernes) del mes: "2026-10" → 22. No descuenta días festivos. */
-export function diasHabiles(anioMes) {
-  const [anio, mes] = anioMes.split('-').map(Number)
-  let total = 0
-  for (let dia = 1; dia <= diasDelMes(anioMes); dia++) {
-    const diaSemana = new Date(anio, mes - 1, dia).getDay()
-    if (diaSemana !== 0 && diaSemana !== 6) total++
+/** Días naturales de un periodo, contando ambos extremos: ("2026-01-04", "2026-01-29") → 26 */
+export function diasNaturales(fechaInicio, fechaFin) {
+  const aDia = (iso) => {
+    const [anio, mes, dia] = iso.split('-').map(Number)
+    return Date.UTC(anio, mes - 1, dia) / 86_400_000
   }
-  return total
+  return aDia(fechaFin) - aDia(fechaInicio) + 1
 }
