@@ -32,7 +32,21 @@ class Config:
     # Evidencias (PDF/JPG/PNG) – máximo 5 MB
     MAX_CONTENT_LENGTH = 5 * 1024 * 1024
 
+    # Recuperación de contraseña (RF3): correos con la API de Resend (Railway no permite SMTP).
+    # Sin RESEND_API_KEY no se envía nada y el enlace se escribe en el log del backend (desarrollo).
+    RESEND_API_KEY = os.getenv("RESEND_API_KEY")
+    RESEND_FROM = os.getenv("RESEND_FROM") or "EcoCampus <onboarding@resend.dev>"
+
+    # URL pública del frontend, para armar el enlace de recuperación que va en el correo.
+    # Se fija por configuración (no se toma del encabezado Host) para que nadie pueda
+    # mandar enlaces que apunten a otro sitio.
+    FRONTEND_URL = (os.getenv("FRONTEND_URL") or CORS_ORIGINS[0]).rstrip("/")
+
 
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SECRET_KEY = "llave-solo-para-pruebas-de-32-bytes-o-mas"
+    BCRYPT_ROUNDS = 4  # el mínimo de bcrypt: las pruebas no necesitan hashes lentos
+    RESEND_API_KEY = None  # las pruebas nunca llaman a Resend de verdad
+    FRONTEND_URL = "http://frontend.test"

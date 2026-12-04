@@ -26,12 +26,26 @@ const BENEFICIOS = [
   'Calcula la huella de carbono por periodo y por fuente de emisión.',
   'Da seguimiento a las metas de reducción con un semáforo.',
 ]
+// Avisos al llegar al login (?aviso=...) tras cerrar sesión (RF2) o al vencerse la sesión
+const AVISOS = {
+  'sesion-cerrada': { tipo: 'success', texto: 'Cerraste sesión correctamente.' },
+  'sesion-expirada': {
+    tipo: 'info',
+    texto: 'Tu sesión expiró o fue cerrada. Inicia sesión de nuevo.',
+  },
+  'cierre-sin-confirmar': {
+    tipo: 'warning',
+    texto:
+      'Cerraste sesión en este equipo, pero no se pudo confirmar en el servidor. Si el equipo es compartido, avisa al administrador.',
+  },
+}
 const FORMATO_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const CUENTAS_DEMO = USUARIOS_MOCK.slice(0, 3) // una por rol
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
+const aviso = AVISOS[route.query.aviso]
 
 // ---------- 1. Estado ----------
 const form = reactive({ correo: '', password: '' })
@@ -113,6 +127,15 @@ function usarCuenta(usuario) {
             Ingresa con tu cuenta institucional. Verás las funciones que corresponden a tu rol.
           </p>
         </header>
+
+        <div
+          v-if="aviso && !errorServidor"
+          class="alert"
+          :class="`alert-${aviso.tipo}`"
+          role="status"
+        >
+          {{ aviso.texto }}
+        </div>
 
         <div v-if="errorServidor" class="alert alert-danger" role="alert">
           <CircleExclamationPoint :size="18" aria-hidden="true" />
