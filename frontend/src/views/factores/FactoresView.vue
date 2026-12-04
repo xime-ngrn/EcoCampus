@@ -1,21 +1,27 @@
-
 <script setup>
+/**
+ * Factores de emisión y conversión (RF6) · solo Administrador.
+ * Registra, edita, desactiva y reactiva factores; el historial se conserva (ver HistorialFactoresView).
+ */
 import { ref, computed, onMounted } from 'vue'
 import { Plus, Pencil, Power, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import {
   listarFactores,
+  listarRecursos,
   crearFactor,
   editarFactor,
   desactivarFactor,
-  reactivarFactor
+  reactivarFactor,
 } from '@/services/factoresService'
 
-const filtro = ref('Todos')
+const filtro = ref('Todos') // 'Todos' o el nombre del recurso
 const busqueda = ref('')
 const factores = ref([])
+const recursos = ref([]) // [{ id, nombre, unidadMedida, ... }]
 const cargando = ref(false)
 const error = ref('')
 
@@ -39,13 +45,13 @@ function obtenerFechaActual() {
 
 function formularioInicial() {
   return {
-    id_recurso: '',
-    valor_factor: '',
-    unidad_factor: '',
+    recursoId: '',
+    valor: '',
+    unidad: '',
     alcance: '',
-    fuente_oficial: '',
-    fecha_vigencia: obtenerFechaActual(),
-    parametros_proxy: ''
+    fuente: '',
+    vigenteDesde: obtenerFechaActual(),
+    parametrosProxy: '',
   }
 }
 
@@ -53,13 +59,11 @@ const formulario = ref(formularioInicial())
 
 const factoresFiltrados = computed(() => {
   return factores.value.filter((factor) => {
-    const coincideFiltro =
-      filtro.value === 'Todos' ||
-      factor.recurso === filtro.value.toUpperCase()
+    const coincideFiltro = filtro.value === 'Todos' || factor.recurso === filtro.value
 
     const coincideBusqueda =
       factor.recurso.toLowerCase().includes(busqueda.value.toLowerCase()) ||
-      factor.fuente_oficial.toLowerCase().includes(busqueda.value.toLowerCase())
+      factor.fuente.toLowerCase().includes(busqueda.value.toLowerCase())
 
     return coincideFiltro && coincideBusqueda
   })
@@ -70,8 +74,9 @@ async function cargarFactores() {
   error.value = ''
 
   try {
-    const respuesta = await listarFactores()
-    factores.value = respuesta.factores
+    const [lista, catalogo] = await Promise.all([listarFactores(), listarRecursos()])
+    factores.value = lista
+    recursos.value = catalogo
   } catch (err) {
     error.value = err.message || 'No fue posible cargar los factores.'
   } finally {
@@ -88,18 +93,16 @@ function abrirFormulario() {
 }
 
 function abrirEdicion(factor) {
-  factorEditando.value = factor.id_factor
+  factorEditando.value = factor.id
 
   formulario.value = {
-    id_recurso: String(factor.id_recurso),
-    valor_factor: String(factor.valor_factor),
-    unidad_factor: factor.unidad_factor,
+    recursoId: String(factor.recursoId),
+    valor: String(factor.valor),
+    unidad: factor.unidad,
     alcance: factor.alcance,
-    fuente_oficial: factor.fuente_oficial,
-    fecha_vigencia: factor.fecha_vigencia,
-    parametros_proxy: factor.parametros_proxy
-      ? JSON.stringify(JSON.parse(factor.parametros_proxy), null, 2)
-      : ''
+    fuente: factor.fuente,
+    vigenteDesde: factor.vigenteDesde,
+    parametrosProxy: factor.parametrosProxy ? JSON.stringify(factor.parametrosProxy, null, 2) : '',
   }
 
   mensaje.value = ''
@@ -118,27 +121,27 @@ async function guardarFactor() {
   errorFormulario.value = ''
 
   if (
-    !formulario.value.id_recurso ||
-    !formulario.value.valor_factor ||
-    !formulario.value.unidad_factor.trim() ||
+    !formulario.value.recursoId ||
+    !formulario.value.valor ||
+    !formulario.value.unidad.trim() ||
     !formulario.value.alcance ||
-    !formulario.value.fuente_oficial.trim() ||
-    !formulario.value.fecha_vigencia
+    !formulario.value.fuente.trim() ||
+    !formulario.value.vigenteDesde
   ) {
     errorFormulario.value = 'Completa todos los campos obligatorios.'
     return
   }
 
-  if (Number(formulario.value.valor_factor) <= 0) {
+  if (Number(formulario.value.valor) <= 0) {
     errorFormulario.value = 'El valor del factor debe ser mayor que cero.'
     return
   }
 
   let parametrosProxy = null
 
-  if (formulario.value.parametros_proxy.trim()) {
+  if (formulario.value.parametrosProxy.trim()) {
     try {
-      parametrosProxy = JSON.parse(formulario.value.parametros_proxy)
+      parametrosProxy = JSON.parse(formulario.value.parametrosProxy)
     } catch {
       errorFormulario.value = 'Los parámetros proxy deben contener JSON válido.'
       return
@@ -155,11 +158,11 @@ async function guardarFactor() {
   }
 
   const datos = {
-    valor_factor: Number(formulario.value.valor_factor),
-    unidad_factor: formulario.value.unidad_factor.trim(),
+    valor: Number(formulario.value.valor),
+    unidad: formulario.value.unidad.trim(),
     alcance: formulario.value.alcance,
-    fuente_oficial: formulario.value.fuente_oficial.trim(),
-    parametros_proxy: parametrosProxy
+    fuente: formulario.value.fuente.trim(),
+    parametrosProxy: parametrosProxy,
   }
 
   guardando.value = true
@@ -171,8 +174,8 @@ async function guardarFactor() {
     } else {
       await crearFactor({
         ...datos,
-        id_recurso: Number(formulario.value.id_recurso),
-        fecha_vigencia: formulario.value.fecha_vigencia
+        recursoId: Number(formulario.value.recursoId),
+        vigenteDesde: formulario.value.vigenteDesde,
       })
       mensaje.value = 'Factor registrado correctamente.'
     }
@@ -180,74 +183,39 @@ async function guardarFactor() {
     cerrarFormulario()
     await cargarFactores()
   } catch (err) {
-    errorFormulario.value =
-      err.datos?.error ||
-      err.message ||
-      'No fue posible guardar el factor.'
+    // 422/409: el mensaje general y, si vienen, los errores de cada campo
+    errorFormulario.value = [err.message, ...Object.values(err.datos?.errores ?? {})].join(' ')
   } finally {
     guardando.value = false
   }
 }
 
+// Desactivar o reactivar, con confirmación
+const confirmacion = ref(null) // { factor, accion: 'desactivar' | 'reactivar' }
+const errorAccion = ref('')
+const dialogoAbierto = ref(false)
 
-async function desactivarFactorConfirmado(factor) {
-  const confirmar = window.confirm(
-    `¿Estás seguro de desactivar el factor de ${factor.recurso}?\n\n` +
-    'El registro se conservará en el historial.'
-  )
-
-  if (!confirmar) return
-
-  mensaje.value = ''
-  error.value = ''
-  desactivando.value = factor.id_factor
-
-  try {
-    await desactivarFactor(factor.id_factor)
-
-    mensaje.value = `El factor de ${factor.recurso} fue desactivado correctamente.`
-
-    await cargarFactores()
-  } catch (err) {
-    error.value =
-      err.datos?.error ||
-      err.message ||
-      'No fue posible desactivar el factor.'
-  } finally {
-    desactivando.value = null
-  }
+function pedirCambioDeEstado(factor) {
+  confirmacion.value = { factor, accion: factor.esVigente ? 'desactivar' : 'reactivar' }
+  dialogoAbierto.value = true
 }
 
-
-async function reactivarFactorConfirmado(factor) {
-  const confirmar = window.confirm(
-    `¿Deseas reactivar el factor de ${factor.recurso}?\n\n` +
-    'Se creará un nuevo registro conservando el historial anterior.'
-  )
-
-  if (!confirmar) return
-
+async function confirmarCambioDeEstado() {
+  const { factor, accion } = confirmacion.value
   mensaje.value = ''
-  error.value = ''
-  desactivando.value = factor.id_factor
-
+  errorAccion.value = ''
+  desactivando.value = factor.id
   try {
-    await reactivarFactor(factor.id_factor)
-
-    mensaje.value =
-      `El factor de ${factor.recurso} fue reactivado correctamente.`
-
+    await (accion === 'desactivar' ? desactivarFactor(factor.id) : reactivarFactor(factor.id))
+    mensaje.value = `El factor de ${factor.recurso} fue ${accion === 'desactivar' ? 'desactivado' : 'reactivado'} correctamente.`
     await cargarFactores()
   } catch (err) {
-    error.value =
-      err.datos?.error ||
-      err.message ||
-      'No fue posible reactivar el factor.'
+    errorAccion.value = err.message // p. ej. 409: ya hay otro factor vigente
   } finally {
     desactivando.value = null
+    dialogoAbierto.value = false
   }
 }
-
 
 onMounted(cargarFactores)
 </script>
@@ -259,28 +227,23 @@ onMounted(cargarFactores)
       subtitulo="Administra los factores de emisión y conversión del sistema."
     >
       <template #acciones>
-        <button
-          type="button"
-          class="btn btn-primary"
-          @click="abrirFormulario"
-        >
+        <button type="button" class="btn btn-primary" @click="abrirFormulario">
           <Plus :size="17" />
           Nuevo factor
         </button>
 
-         <RouterLink
-  :to="{ name: 'historial-factores' }"
-  class="btn-historial"
->
-  Ver historial
-</RouterLink>
-
+        <RouterLink :to="{ name: 'historial-factores' }" class="btn btn-secondary">
+          Ver historial
+        </RouterLink>
       </template>
     </PageHeader>
 
     <!-- Mensaje general -->
-    <div v-if="mensaje" class="alert alert-success">
+    <div v-if="mensaje" class="alert alert-success" role="status">
       {{ mensaje }}
+    </div>
+    <div v-if="errorAccion" class="alert alert-danger" role="alert">
+      {{ errorAccion }}
     </div>
 
     <!-- Formulario de nuevo factor -->
@@ -288,11 +251,9 @@ onMounted(cargarFactores)
       <div class="formulario-header">
         <div>
           <h2 class="titulo-seccion">
-  {{ esEdicion ? 'Editar factor' : 'Registrar nuevo factor' }}
-</h2>
-          <p class="text-muted">
-            Ingresa la información del factor de emisión o conversión.
-          </p>
+            {{ esEdicion ? 'Editar factor' : 'Registrar nuevo factor' }}
+          </h2>
+          <p class="text-muted">Ingresa la información del factor de emisión o conversión.</p>
         </div>
 
         <button
@@ -311,16 +272,15 @@ onMounted(cargarFactores)
             <label class="label" for="recurso">Recurso *</label>
             <select
               id="recurso"
-  v-model="formulario.id_recurso"
-  class="select"
-  required
-  :disabled="esEdicion"
+              v-model="formulario.recursoId"
+              class="select"
+              required
+              :disabled="esEdicion"
             >
               <option value="" disabled>Selecciona un recurso</option>
-              <option value="1">Electricidad</option>
-              <option value="2">Agua</option>
-              <option value="3">Papel</option>
-              <option value="4">Residuo</option>
+              <option v-for="r in recursos" :key="r.id" :value="String(r.id)">
+                {{ r.nombre }} ({{ r.unidadMedida }})
+              </option>
             </select>
           </div>
 
@@ -328,7 +288,7 @@ onMounted(cargarFactores)
             <label class="label" for="valor">Valor del factor *</label>
             <input
               id="valor"
-              v-model="formulario.valor_factor"
+              v-model="formulario.valor"
               class="input"
               type="number"
               min="0.000001"
@@ -342,7 +302,7 @@ onMounted(cargarFactores)
             <label class="label" for="unidad">Unidad del factor *</label>
             <input
               id="unidad"
-              v-model="formulario.unidad_factor"
+              v-model="formulario.unidad"
               class="input"
               type="text"
               maxlength="25"
@@ -353,12 +313,7 @@ onMounted(cargarFactores)
 
           <div class="field">
             <label class="label" for="alcance">Alcance *</label>
-            <select
-              id="alcance"
-              v-model="formulario.alcance"
-              class="select"
-              required
-            >
+            <select id="alcance" v-model="formulario.alcance" class="select" required>
               <option value="" disabled>Selecciona un alcance</option>
               <option value="ALCANCE_1">Alcance 1</option>
               <option value="ALCANCE_2">Alcance 2</option>
@@ -370,7 +325,7 @@ onMounted(cargarFactores)
             <label class="label" for="fuente">Fuente oficial *</label>
             <input
               id="fuente"
-              v-model="formulario.fuente_oficial"
+              v-model="formulario.fuente"
               class="input"
               type="text"
               maxlength="120"
@@ -382,23 +337,21 @@ onMounted(cargarFactores)
           <div class="field">
             <label class="label" for="fecha">Fecha de vigencia *</label>
             <input
-               id="fecha"
-  v-model="formulario.fecha_vigencia"
-  class="input"
-  type="date"
-  :max="obtenerFechaActual()"
-  required
-  :disabled="esEdicion"
+              id="fecha"
+              v-model="formulario.vigenteDesde"
+              class="input"
+              type="date"
+              :max="obtenerFechaActual()"
+              required
+              :disabled="esEdicion"
             />
           </div>
 
           <div class="field campo-completo">
-            <label class="label" for="proxy">
-              Parámetros proxy (opcional)
-            </label>
+            <label class="label" for="proxy"> Parámetros proxy (opcional) </label>
             <textarea
               id="proxy"
-              v-model="formulario.parametros_proxy"
+              v-model="formulario.parametrosProxy"
               class="input textarea"
               rows="4"
               placeholder='Ej. {"potencia_pc_w": 200, "potencia_proyector_w": 300}'
@@ -412,31 +365,20 @@ onMounted(cargarFactores)
         <div v-if="errorFormulario" class="alert alert-danger">
           {{ errorFormulario }}
         </div>
-<div class="formulario-acciones">
-  <button
-    type="button"
-    class="btn btn-secondary"
-    :disabled="guardando"
-    @click="cerrarFormulario"
-  >
-    Cancelar
-  </button>
+        <div class="formulario-acciones">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="guardando"
+            @click="cerrarFormulario"
+          >
+            Cancelar
+          </button>
 
-  <button
-    type="submit"
-    class="btn btn-primary"
-    :disabled="guardando"
-  >
-    {{
-      guardando
-        ? 'Guardando...'
-        : esEdicion
-          ? 'Guardar cambios'
-          : 'Guardar factor'
-    }}
-  </button>
-</div>
-
+          <button type="submit" class="btn btn-primary" :disabled="guardando">
+            {{ guardando ? 'Guardando...' : esEdicion ? 'Guardar cambios' : 'Guardar factor' }}
+          </button>
+        </div>
       </form>
     </section>
 
@@ -458,10 +400,7 @@ onMounted(cargarFactores)
           <label class="label" for="filtro-recurso">Recurso</label>
           <select id="filtro-recurso" v-model="filtro" class="select">
             <option>Todos</option>
-            <option>Electricidad</option>
-            <option>Agua</option>
-            <option>Papel</option>
-            <option>Residuo</option>
+            <option v-for="r in recursos" :key="r.id" :value="r.nombre">{{ r.nombre }}</option>
           </select>
         </div>
       </div>
@@ -471,9 +410,7 @@ onMounted(cargarFactores)
     <section class="card">
       <div class="card-body">
         <h2 class="titulo-seccion">Factores registrados</h2>
-        <p class="text-muted">
-          Consulta y administra los factores disponibles.
-        </p>
+        <p class="text-muted">Consulta y administra los factores disponibles.</p>
 
         <div class="table-wrapper">
           <table class="table">
@@ -491,87 +428,77 @@ onMounted(cargarFactores)
 
             <tbody>
               <tr v-if="cargando">
-                <td colspan="7" class="text-muted">
-                  Cargando factores...
-                </td>
+                <td colspan="7" class="text-muted">Cargando factores...</td>
               </tr>
 
               <tr v-else-if="error">
                 <td colspan="7">
                   <div class="alert alert-danger">
                     {{ error }}
-                    <button
-                      class="btn btn-secondary"
-                      @click="cargarFactores"
-                    >
-                      Reintentar
-                    </button>
+                    <button class="btn btn-secondary" @click="cargarFactores">Reintentar</button>
                   </div>
                 </td>
               </tr>
 
-              <tr
-                v-else
-                v-for="factor in factoresFiltrados"
-                :key="factor.id_factor"
-              >
+              <tr v-for="factor in factoresFiltrados" v-else :key="factor.id">
                 <td>{{ factor.recurso }}</td>
-                <td class="num">{{ factor.valor_factor }}</td>
-                <td>{{ factor.unidad_factor }}</td>
-                <td>{{ factor.fuente_oficial }}</td>
-                <td>{{ factor.fecha_vigencia }}</td>
+                <td class="num">{{ factor.valor }}</td>
+                <td>{{ factor.unidad }}</td>
+                <td>{{ factor.fuente }}</td>
+                <td>{{ factor.vigenteDesde }}</td>
                 <td>
-                  <span
-                    class="badge badge-success"
-                    v-if="factor.es_vigente"
-                  >
-                    Vigente
-                  </span>
-                  <span class="badge badge-neutral" v-else>
-                    Inactivo
-                  </span>
+                  <span v-if="factor.esVigente" class="badge badge-success"> Vigente </span>
+                  <span v-else class="badge badge-neutral"> Inactivo </span>
                 </td>
                 <td>
                   <button
-  class="btn-icon"
-  aria-label="Editar factor"
-  :disabled="!factor.es_vigente"
-  @click="abrirEdicion(factor)"
->
-  <Pencil :size="17" />
-</button>
+                    class="btn-icon"
+                    aria-label="Editar factor"
+                    :disabled="!factor.esVigente"
+                    @click="abrirEdicion(factor)"
+                  >
+                    <Pencil :size="17" />
+                  </button>
                   <button
-  class="btn-icon"
-  :aria-label="factor.es_vigente ? 'Desactivar factor' : 'Reactivar factor'"
-  :title="factor.es_vigente ? 'Desactivar factor' : 'Reactivar factor'"
-  :disabled="desactivando !== null"
-  @click="
-    factor.es_vigente
-      ? desactivarFactorConfirmado(factor)
-      : reactivarFactorConfirmado(factor)
-  "
->
-  <Power :size="17" />
-</button>
+                    class="btn-icon"
+                    :aria-label="factor.esVigente ? 'Desactivar factor' : 'Reactivar factor'"
+                    :title="factor.esVigente ? 'Desactivar factor' : 'Reactivar factor'"
+                    :disabled="desactivando !== null"
+                    @click="pedirCambioDeEstado(factor)"
+                  >
+                    <Power :size="17" />
+                  </button>
                 </td>
               </tr>
 
-              <tr
-                v-if="
-                  !cargando &&
-                  !error &&
-                  factoresFiltrados.length === 0
-                "
-              >
-                <td colspan="7" class="text-muted">
-                  No se encontraron factores.
-                </td>
+              <tr v-if="!cargando && !error && factoresFiltrados.length === 0">
+                <td colspan="7" class="text-muted">No se encontraron factores.</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
+
+    <ConfirmDialog
+      v-model:open="dialogoAbierto"
+      :titulo="confirmacion?.accion === 'desactivar' ? '¿Desactivar factor?' : '¿Reactivar factor?'"
+      :texto-confirmar="confirmacion?.accion === 'desactivar' ? 'Desactivar' : 'Reactivar'"
+      :peligro="confirmacion?.accion === 'desactivar'"
+      :cargando="desactivando !== null"
+      @confirmar="confirmarCambioDeEstado"
+    >
+      <template v-if="confirmacion">
+        <template v-if="confirmacion.accion === 'desactivar'">
+          El factor de <strong>{{ confirmacion.factor.recurso }}</strong> dejará de estar vigente
+          desde hoy. El registro se conserva en el historial.
+        </template>
+        <template v-else>
+          Se creará un factor nuevo de <strong>{{ confirmacion.factor.recurso }}</strong
+          >, vigente desde hoy, con los mismos valores. El anterior se conserva en el historial.
+        </template>
+      </template>
+    </ConfirmDialog>
   </div>
 </template>
 

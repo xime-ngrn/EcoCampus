@@ -1,159 +1,71 @@
+"""Factores de emisión y conversión (RF6). Consultar: cualquier sesión. Modificar: Administrador."""
 
 from flask import Blueprint, jsonify, request
 
-from app.services.factores_service import (
-    obtener_factores,
-    registrar_factor,
-    editar_factor,
-    desactivar_factor,
-    reactivar_factor,
-    obtener_factor_vigente
-)
+from app.services import factores_service as servicio
+from app.services.errores import ReglaNegocioError
+from app.services.rbac_middleware import ADMIN, requiere_rol, usuario_actual
 
 bp = Blueprint("factores", __name__)
 
 
-@bp.get("/")
+def _cuerpo() -> dict:
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        raise ReglaNegocioError("Envía un cuerpo JSON válido.", 400)
+    return datos
+
+
+@bp.get("")
+@requiere_rol()
 def listar_factores():
-    try:
-        factores = obtener_factores()
-        return jsonify({
-            "factores": factores,
-            "total": len(factores)
-        }), 200
-
-    except Exception:
-        return jsonify({
-            "error": "No fue posible consultar los factores."
-        }), 500
-
-
-@bp.post("/")
-def crear_factor():
-    try:
-        datos = request.get_json(silent=True)
-
-        if datos is None:
-            return jsonify({
-                "error": "Se requiere un cuerpo JSON válido."
-            }), 400
-
-        factor = registrar_factor(datos)
-
-        return jsonify({
-            "mensaje": "Factor registrado correctamente.",
-            "factor": factor
-        }), 201
-
-    except ValueError as error:
-        return jsonify({
-            "error": str(error)
-        }), 400
-
-    except Exception:
-        return jsonify({
-            "error": "No fue posible registrar el factor."
-        }), 500
+    """GET /api/factores?recursoId=1&vigente=true|false (ambos opcionales)"""
+    recurso = request.args.get("recursoId", "")
+    vigente = request.args.get("vigente", "")
+    if recurso and not recurso.isdigit():
+        raise ReglaNegocioError("«recursoId» debe ser un número.", 422)
+    if vigente and vigente not in ("true", "false"):
+        raise ReglaNegocioError("«vigente» debe ser true o false.", 422)
+    return jsonify(
+        servicio.obtener_factores(
+            recurso_id=int(recurso) if recurso else None,
+            vigente=(vigente == "true") if vigente else None,
+        )
+    )
 
 
-@bp.put("/<int:id_factor>")
-def actualizar_factor(id_factor):
-
-    try:
-        datos = request.get_json(silent=True)
-
-        if datos is None:
-            return jsonify({
-                "error": "Se requiere un cuerpo JSON válido."
-            }), 400
-
-        factor = editar_factor(id_factor, datos)
-
-        return jsonify({
-            "mensaje": "Factor actualizado correctamente.",
-            "factor": factor
-        }), 200
-
-    except ValueError as error:
-        return jsonify({
-            "error": str(error)
-        }), 400
-
-    except Exception as error:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": "No fue posible actualizar el factor."}), 500
-
-
-
-@bp.patch("/<int:id_factor>/desactivar")
-def desactivar_factor_endpoint(id_factor):
-    try:
-        factor = desactivar_factor(id_factor)
-
-        return jsonify({
-            "mensaje": "Factor desactivado correctamente.",
-            "factor": factor
-        }), 200
-
-    except ValueError as error:
-        return jsonify({
-            "error": str(error)
-        }), 400
-
-    except Exception:
-        import traceback
-        traceback.print_exc()
-
-        return jsonify({
-            "error": "No fue posible desactivar el factor."
-        }), 500
-
-
-
-@bp.post("/<int:id_factor>/reactivar")
-def reactivar_factor_endpoint(id_factor):
-    try:
-        factor = reactivar_factor(id_factor)
-
-        return jsonify({
-            "mensaje": "Factor reactivado correctamente.",
-            "factor": factor
-        }), 201
-
-    except ValueError as error:
-        return jsonify({
-            "error": str(error)
-        }), 400
-
-    except Exception:
-        import traceback
-        traceback.print_exc()
-
-        return jsonify({
-            "error": "No fue posible reactivar el factor."
-        }), 500
-
+@bp.get("/recursos")
+@requiere_rol()
+def listar_recursos():
+    """GET /api/factores/recursos → catálogo de recursos con su unidad y rango de validación."""
+    return jsonify(servicio.obtener_recursos())
 
 
 @bp.get("/recurso/<int:id_recurso>/vigente")
+@requiere_rol()
 def consultar_factor_vigente(id_recurso):
-    try:
-        factor = obtener_factor_vigente(id_recurso)
+    return jsonify(servicio.obtener_factor_vigente(id_recurso))
 
-        if factor is None:
-            return jsonify({
-                "error": "El recurso no tiene un factor vigente."
-            }), 404
 
-        return jsonify({
-            "factor": factor
-        }), 200
+@bp.post("")
+@requiere_rol(ADMIN)
+def crear_factor():
+    return jsonify(servicio.registrar_factor(_cuerpo(), usuario_actual().id_usuario)), 201
 
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
 
-    except Exception:
-        return jsonify({
-            "error": "Ocurrió un error al consultar el factor vigente."
-        }), 500
+@bp.put("/<int:id_factor>")
+@requiere_rol(ADMIN)
+def actualizar_factor(id_factor):
+    return jsonify(servicio.editar_factor(id_factor, _cuerpo(), usuario_actual().id_usuario))
+
+
+@bp.patch("/<int:id_factor>/desactivar")
+@requiere_rol(ADMIN)
+def desactivar_factor(id_factor):
+    return jsonify(servicio.desactivar_factor(id_factor, usuario_actual().id_usuario))
+
+
+@bp.post("/<int:id_factor>/reactivar")
+@requiere_rol(ADMIN)
+def reactivar_factor(id_factor):
+    return jsonify(servicio.reactivar_factor(id_factor, usuario_actual().id_usuario)), 201

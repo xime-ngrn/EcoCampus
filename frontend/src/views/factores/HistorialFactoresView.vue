@@ -1,5 +1,8 @@
-
 <script setup>
+/**
+ * Historial de factores de emisión (RF6) · solo Administrador.
+ * Versiones vigentes y anteriores de cada factor, con filtros por recurso, estado y texto.
+ */
 import { ref, computed, onMounted } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { listarFactores } from '@/services/factoresService'
@@ -14,33 +17,32 @@ const filtroRecurso = ref('Todos')
 
 // Obtener los recursos disponibles para el filtro
 const recursos = computed(() => {
-  return [...new Set(factores.value.map(f => f.recurso).filter(Boolean))]
+  return [...new Set(factores.value.map((f) => f.recurso).filter(Boolean))]
 })
 
 // Filtrar y ordenar los factores
 const factoresFiltrados = computed(() => {
   return [...factores.value]
-    .filter(factor => {
+    .filter((factor) => {
       const texto = busqueda.value.toLowerCase()
 
       const coincideBusqueda =
         factor.recurso?.toLowerCase().includes(texto) ||
-        factor.fuente_oficial?.toLowerCase().includes(texto) ||
+        factor.fuente?.toLowerCase().includes(texto) ||
         factor.alcance?.toLowerCase().includes(texto)
 
       const coincideEstado =
         filtroEstado.value === 'Todos' ||
-        (filtroEstado.value === 'Vigentes' && factor.es_vigente) ||
-        (filtroEstado.value === 'Inactivos' && !factor.es_vigente)
+        (filtroEstado.value === 'Vigentes' && factor.esVigente) ||
+        (filtroEstado.value === 'Inactivos' && !factor.esVigente)
 
       const coincideRecurso =
-        filtroRecurso.value === 'Todos' ||
-        factor.recurso === filtroRecurso.value
+        filtroRecurso.value === 'Todos' || factor.recurso === filtroRecurso.value
 
       return coincideBusqueda && coincideEstado && coincideRecurso
     })
     .sort((a, b) => {
-      return new Date(b.fecha_vigencia) - new Date(a.fecha_vigencia)
+      return new Date(b.vigenteDesde) - new Date(a.vigenteDesde)
     })
 })
 
@@ -51,7 +53,7 @@ async function cargarHistorial() {
 
   try {
     const respuesta = await listarFactores()
-    factores.value = respuesta.factores ?? []
+    factores.value = respuesta
   } catch (err) {
     error.value = err.message || 'No fue posible cargar el historial.'
   } finally {
@@ -70,10 +72,10 @@ onMounted(cargarHistorial)
 </script>
 
 <template>
-  <section class="historial-page">
+  <section class="page historial-page">
     <PageHeader
       titulo="Historial de factores"
-  descripcion="Consulta las versiones actuales y anteriores de los factores de emisión."
+      subtitulo="Consulta las versiones actuales y anteriores de los factores de emisión."
     />
 
     <div class="resumen">
@@ -84,51 +86,53 @@ onMounted(cargarHistorial)
 
       <div class="resumen-card">
         <span class="resumen-label">Factores vigentes</span>
-        <strong>{{ factores.filter(f => f.es_vigente).length }}</strong>
+        <strong>{{ factores.filter((f) => f.esVigente).length }}</strong>
       </div>
 
       <div class="resumen-card">
         <span class="resumen-label">Factores inactivos</span>
-        <strong>{{ factores.filter(f => !f.es_vigente).length }}</strong>
+        <strong>{{ factores.filter((f) => !f.esVigente).length }}</strong>
       </div>
     </div>
 
     <div class="filtros">
       <input
         v-model="busqueda"
-        type="text"
+        class="input"
+        type="search"
+        aria-label="Buscar factor"
         placeholder="Buscar por recurso, fuente o alcance..."
       />
 
-      <select v-model="filtroRecurso">
+      <select v-model="filtroRecurso" class="select" aria-label="Recurso">
         <option value="Todos">Todos los recursos</option>
         <option v-for="recurso in recursos" :key="recurso" :value="recurso">
           {{ recurso }}
         </option>
       </select>
 
-      <select v-model="filtroEstado">
+      <select v-model="filtroEstado" class="select" aria-label="Estado">
         <option value="Todos">Todos los estados</option>
         <option value="Vigentes">Vigentes</option>
         <option value="Inactivos">Inactivos</option>
       </select>
     </div>
 
-    <div v-if="error" class="mensaje error">
+    <div v-if="error" class="alert alert-danger" role="alert">
       {{ error }}
-      <button @click="cargarHistorial">Reintentar</button>
+      <button type="button" class="btn btn-secondary btn-sm" @click="cargarHistorial">
+        Reintentar
+      </button>
     </div>
 
-    <div v-else-if="cargando" class="mensaje">
-      Cargando historial de factores...
-    </div>
+    <div v-else-if="cargando" class="mensaje">Cargando historial de factores...</div>
 
     <div v-else-if="factoresFiltrados.length === 0" class="mensaje">
       No se encontraron factores que coincidan con la búsqueda.
     </div>
 
-    <div v-else class="tabla-contenedor">
-      <table>
+    <div v-else class="card table-wrapper">
+      <table class="table">
         <thead>
           <tr>
             <th>Recurso</th>
@@ -142,32 +146,29 @@ onMounted(cargarHistorial)
         </thead>
 
         <tbody>
-          <tr v-for="factor in factoresFiltrados" :key="factor.id_factor">
+          <tr v-for="factor in factoresFiltrados" :key="factor.id">
             <td>
               <strong>{{ factor.recurso }}</strong>
             </td>
 
             <td>
-              {{ factor.valor_factor }}
-              <small>{{ factor.unidad_factor }}</small>
+              {{ factor.valor }}
+              <small>{{ factor.unidad }}</small>
             </td>
 
             <td>{{ factor.alcance }}</td>
 
             <td class="fuente">
-              {{ factor.fuente_oficial }}
+              {{ factor.fuente }}
             </td>
 
-            <td>{{ formatoFecha(factor.fecha_vigencia) }}</td>
+            <td>{{ formatoFecha(factor.vigenteDesde) }}</td>
 
-            <td>{{ formatoFecha(factor.vigente_hasta) }}</td>
+            <td>{{ formatoFecha(factor.vigenteHasta) }}</td>
 
             <td>
-              <span
-                class="estado"
-                :class="factor.es_vigente ? 'vigente' : 'inactivo'"
-              >
-                {{ factor.es_vigente ? 'Vigente' : 'Inactivo' }}
+              <span :class="factor.esVigente ? 'badge badge-success' : 'badge badge-neutral'">
+                {{ factor.esVigente ? 'Vigente' : 'Inactivo' }}
               </span>
             </td>
           </tr>
@@ -220,103 +221,30 @@ onMounted(cargarHistorial)
   gap: 12px;
 }
 
-.filtros input,
-.filtros select {
-  min-height: 42px;
-  padding: 9px 12px;
-  border: 1px solid var(--color-border, #d1d5db);
-  border-radius: 8px;
-  background: var(--color-surface, #fff);
-  color: inherit;
-  font: inherit;
-}
-
-.filtros input {
+.filtros .input {
   flex: 1;
   min-width: 220px;
 }
 
-.filtros select {
+.filtros .select {
+  width: auto;
   min-width: 170px;
-}
-
-.tabla-contenedor {
-  width: 100%;
-  overflow-x: auto;
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 12px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 950px;
-}
-
-th,
-td {
-  padding: 14px 16px;
-  text-align: left;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-  font-size: 13px;
-}
-
-th {
-  background: var(--color-surface-secondary, #f8fafc);
-  color: var(--color-text-muted, #64748b);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-td {
-  color: var(--color-text, #374151);
 }
 
 td small {
   display: block;
   margin-top: 4px;
-  color: var(--color-text-muted, #6b7280);
+  color: var(--color-text-muted);
 }
 
 .fuente {
   max-width: 220px;
 }
 
-.estado {
-  display: inline-block;
-  padding: 5px 10px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.vigente {
-  color: #166534;
-  background: #dcfce7;
-}
-
-.inactivo {
-  color: #991b1b;
-  background: #fee2e2;
-}
-
 .mensaje {
-  padding: 25px;
+  padding: var(--space-6);
   text-align: center;
-  color: var(--color-text-muted, #6b7280);
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 12px;
-}
-
-.mensaje.error {
-  color: #b91c1c;
-}
-
-.mensaje button {
-  margin-left: 10px;
-  cursor: pointer;
+  color: var(--color-text-muted);
 }
 
 .pie-tabla {
@@ -333,8 +261,8 @@ td small {
     flex-direction: column;
   }
 
-  .filtros input,
-  .filtros select {
+  .filtros .input,
+  .filtros .select {
     width: 100%;
   }
 }

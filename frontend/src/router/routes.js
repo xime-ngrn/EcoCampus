@@ -106,15 +106,15 @@ export const appRoutes = [
     meta: { title: 'Factores de emisión', icon: SlidersVertical, roles: [ADMIN] },
   },
   {
-  path: 'historial-factores',
-  name: 'historial-factores',
-  component: () => import('@/views/factores/HistorialFactoresView.vue'),
-  meta: {
-    title: 'Historial de factores',
-    icon: List,
-    roles: [ADMIN],
+    path: 'historial-factores',
+    name: 'historial-factores',
+    component: () => import('@/views/factores/HistorialFactoresView.vue'),
+    meta: {
+      title: 'Historial de factores',
+      icon: List,
+      roles: [ADMIN],
+    },
   },
-},
   {
     path: 'reportes',
     name: 'reportes',
