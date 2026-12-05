@@ -26,6 +26,10 @@ def create_app(config_class=Config):
     register_blueprints(app)
     register_frontend(app)
 
+    from .cli import register_cli
+
+    register_cli(app)
+
     return app
 
 
