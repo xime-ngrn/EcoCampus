@@ -4,6 +4,7 @@ Sistema web de gestión ambiental y economía circular para la Escuela Superior 
 
 > Proyecto de la materia **Ingeniería de Software** de la Escuela Superior de Cómputo del IPN.
 
+
 ### Tabla de contenido
 - [Contexto y problema](#contexto-y-problema)
 - [Objetivo](#objetivo)
