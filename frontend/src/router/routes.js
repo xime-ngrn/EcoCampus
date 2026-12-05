@@ -39,11 +39,11 @@ export const appRoutes = [
     meta: { title: 'Panel general', icon: LayoutGrid, roles: TODOS_LOS_ROLES },
   },
   {
-    path: 'registrar-consumo',
-    name: 'registrar-consumo',
-    component: EnConstruccion,
-    meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
-  },
+  path: 'registrar-consumo',
+  name: 'registrar-consumo',
+  component: () => import('@/views/registros/RegistrarConsumoAguaView.vue'),
+  meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
+},
   {
     path: 'registrar-residuos',
     name: 'registrar-residuos',
