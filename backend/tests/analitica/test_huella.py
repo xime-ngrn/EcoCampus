@@ -5,7 +5,7 @@ import pytest
 from app.extensions import db
 from app.models import HuellaCarbono
 from app.services.clasificacion import factor_kg_co2e_por_unidad
-from tests.datos_modulo6 import crear_catalogos, registro
+from tests.analitica.datos_modulo6 import crear_catalogos, registro
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def test_endpoint_huella_y_recalcular(client, cat):
     registro(cat, "electricidad", "2026-01", 1000, "kWh")
     registro(cat, "papel", "2026-01", 10, "kg")
     db.session.commit()
-    res = client.get(f"/api/huella?periodo={cat['periodos']['2026-01'].id_periodo}")
+    res = client.get(f"/api/huella?periodo={cat['periodos']['2026-01'].id}")
     assert res.status_code == 200
     datos = res.get_json()
     assert datos["porFuente"]["electricidad"] == pytest.approx(444)
@@ -94,6 +94,6 @@ def test_endpoint_huella_y_recalcular(client, cat):
     # El admin corrige el factor de papel y recalcula
     cat["factores"]["papel"].valor_factor = 1.0
     db.session.commit()
-    res = client.post("/api/huella/recalcular", json={"periodo": cat["periodos"]["2026-01"].id_periodo})
+    res = client.post("/api/huella/recalcular", json={"periodo": cat["periodos"]["2026-01"].id})
     assert res.get_json() == {"recalculados": 2}
-    assert client.get(f"/api/huella?periodo={cat['periodos']['2026-01'].id_periodo}").get_json()["total"] == pytest.approx(454)
+    assert client.get(f"/api/huella?periodo={cat['periodos']['2026-01'].id}").get_json()["total"] == pytest.approx(454)

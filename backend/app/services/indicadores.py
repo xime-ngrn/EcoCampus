@@ -11,11 +11,7 @@ from collections import defaultdict
 from sqlalchemy import func
 
 from app.extensions import db
-from app.models.area import AreaEdificio
-from app.models.huella import HuellaCarbono
-from app.models.periodo import PeriodoRegistro
-from app.models.recurso import CatRecursoResiduo
-from app.models.registro import RegistroAmbiental
+from app.models import AreaEdificio, CatRecursoResiduo, HuellaCarbono, Periodo, RegistroAmbiental
 from app.services.clasificacion import (
     RUBROS,
     UNIDAD_RUBRO,
@@ -35,33 +31,33 @@ METRICAS = RUBROS + ("huella",)
 
 
 def periodos_por_ids(ids):
-    periodos = PeriodoRegistro.query.filter(PeriodoRegistro.id_periodo.in_(ids)).all()
-    encontrados = {p.id_periodo for p in periodos}
+    periodos = Periodo.query.filter(Periodo.id.in_(ids)).all()
+    encontrados = {p.id for p in periodos}
     faltantes = [i for i in ids if i not in encontrados]
     if faltantes:
         raise LookupError(f"No existe el periodo {faltantes[0]}.")
     # Respeta el orden en que se pidieron (el primero es la base del comparativo)
-    return sorted(periodos, key=lambda p: ids.index(p.id_periodo))
+    return sorted(periodos, key=lambda p: ids.index(p.id))
 
 
 def periodos_en_rango(desde=None, hasta=None):
     """Periodos cuyo inicio cae entre `desde` y `hasta` (fechas), ordenados cronológicamente."""
-    consulta = PeriodoRegistro.query
+    consulta = Periodo.query
     if desde:
-        consulta = consulta.filter(PeriodoRegistro.fecha_inicio >= desde)
+        consulta = consulta.filter(Periodo.fecha_inicio >= desde)
     if hasta:
-        consulta = consulta.filter(PeriodoRegistro.fecha_inicio <= hasta)
-    return consulta.order_by(PeriodoRegistro.fecha_inicio).all()
+        consulta = consulta.filter(Periodo.fecha_inicio <= hasta)
+    return consulta.order_by(Periodo.fecha_inicio).all()
 
 
 def periodo_json(p):
     return {
-        "id": p.id_periodo,
-        "nombre": p.nombre_periodo,
-        "tipo": p.tipo_periodo,
+        "id": p.id,
+        "nombre": p.nombre,
+        "tipo": p.tipo.lower(),
         "fechaInicio": p.fecha_inicio.isoformat(),
         "fechaFin": p.fecha_fin.isoformat(),
-        "estado": p.estado,
+        "estado": p.estado.lower(),
         "poblacion": p.poblacion_total,
         "diasHabiles": p.dias_habiles,
     }
@@ -196,7 +192,7 @@ def _poblacion_y_dias(periodos):
 
 def resumen(periodos, id_area=None):
     """Indicadores acumulados de uno o varios periodos (p. ej. los 3 meses de un trimestre)."""
-    ids = [p.id_periodo for p in periodos]
+    ids = [p.id for p in periodos]
     filas = _filas_agregadas(ids, [id_area] if id_area else None)
     bolsa = _acumular(filas, lambda f: "todo").get("todo", _bolsa_vacia())
     poblacion, dias = _poblacion_y_dias(periodos)
@@ -208,16 +204,16 @@ def resumen(periodos, id_area=None):
 def tendencias(periodos, id_area=None):
     """Serie por periodo (orden cronológico), separando medido de estimado para las gráficas."""
     periodos = sorted(periodos, key=lambda p: p.fecha_inicio)
-    filas = _filas_agregadas([p.id_periodo for p in periodos], [id_area] if id_area else None)
+    filas = _filas_agregadas([p.id for p in periodos], [id_area] if id_area else None)
     bolsas = _acumular(filas, lambda f: f[0])
 
     serie = []
     for p in periodos:
-        ind = _sin_crudo(_formatear(bolsas.get(p.id_periodo, _bolsa_vacia()), p.poblacion_total, p.dias_habiles))
+        ind = _sin_crudo(_formatear(bolsas.get(p.id, _bolsa_vacia()), p.poblacion_total, p.dias_habiles))
         serie.append({"periodo": periodo_json(p)} | ind)
 
     # Formato listo para Chart.js: etiquetas + datasets medido/estimado por rubro
-    etiquetas = [p.nombre_periodo for p in periodos]
+    etiquetas = [p.nombre for p in periodos]
     datasets = {
         r: {
             "medido": [s["totales"][r]["medido"] for s in serie],
@@ -278,12 +274,12 @@ def _con_variaciones(columnas):
 
 def comparar_periodos(periodos, id_area=None):
     """Dos o más periodos lado a lado. El primero de la lista es la base de la variación."""
-    filas = _filas_agregadas([p.id_periodo for p in periodos], [id_area] if id_area else None)
+    filas = _filas_agregadas([p.id for p in periodos], [id_area] if id_area else None)
     bolsas = _acumular(filas, lambda f: f[0])
     columnas = []
     for p in periodos:
-        ind = _formatear(bolsas.get(p.id_periodo, _bolsa_vacia()), p.poblacion_total, p.dias_habiles)
-        columnas.append(_columna(p.nombre_periodo, ind) | {"periodo": periodo_json(p)})
+        ind = _formatear(bolsas.get(p.id, _bolsa_vacia()), p.poblacion_total, p.dias_habiles)
+        columnas.append(_columna(p.nombre, ind) | {"periodo": periodo_json(p)})
     return {"modo": "periodos"} | _con_variaciones(columnas)
 
 
@@ -299,7 +295,7 @@ def comparar_areas(periodos, ids_area):
     if faltantes:
         raise LookupError(f"No existe el área {faltantes[0]}.")
 
-    filas = _filas_agregadas([p.id_periodo for p in periodos], ids_area, por_area=True)
+    filas = _filas_agregadas([p.id for p in periodos], ids_area, por_area=True)
     bolsas = _acumular(filas, lambda f: f[6])
     poblacion, dias = _poblacion_y_dias(periodos)
     columnas = []

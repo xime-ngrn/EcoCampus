@@ -1,12 +1,12 @@
 """Servicio de registro ambiental (RF7): consumo de agua por lectura directa o estimación proxy.
 
-Guarda lo mismo que la captura eléctrica (RF8): folio AGU-000123, la huella de carbono con el
-factor vigente (RF6) y el tipo de ingreso común LECTURA_DIRECTA / ESTIMACION_PROXY, que es el
-que el historial (RF22) y la exportación (RF21) distinguen como medido o estimado.
+Guarda lo mismo que la captura eléctrica (RF8): folio AGU-000123, la huella de carbono (la calcula
+el listener de RF14 en services/huella.py) y el tipo de ingreso común LECTURA_DIRECTA /
+ESTIMACION_PROXY, que el historial (RF22) y la exportación (RF21) distinguen como medido o estimado.
 """
 
 import json
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
 
@@ -14,7 +14,6 @@ from app.extensions import db
 from app.models import (
     AreaEdificio,
     CatRecursoResiduo,
-    HuellaCarbono,
     RegistroAmbiental,
 )
 from app.services import catalogos, factores_service, periodos
@@ -23,7 +22,6 @@ from app.services.errores import ReglaNegocioError
 
 # Método del formulario → tipo_ingreso guardado (el mismo que usa la captura eléctrica)
 TIPOS_INGRESO = {"LECTURA_DIRECTA": "LECTURA_DIRECTA", "PROXY": "ESTIMACION_PROXY"}
-CUATRO_DECIMALES = Decimal("0.0001")
 
 
 def listar_recursos():
@@ -272,10 +270,6 @@ def registrar_consumo_agua(datos, id_usuario):
         _exigir_sin_duplicado(periodo_id, id_recurso, area)
 
         cantidad = Decimal(str(resultado["cantidad"]))
-        factor = factores_service.factor_vigente(id_recurso)
-        emision = (cantidad * factor.valor_factor).quantize(
-            CUATRO_DECIMALES, rounding=ROUND_HALF_UP
-        )
 
         registro = RegistroAmbiental(
             id_periodo=periodo_id,
@@ -293,14 +287,8 @@ def registrar_consumo_agua(datos, id_usuario):
         db.session.add(registro)
         db.session.flush()
         registro.folio = f"{catalogos.prefijo_folio('agua')}-{registro.id_registro:06d}"
-        db.session.add(
-            HuellaCarbono(
-                id_registro=registro.id_registro,
-                id_periodo=periodo_id,
-                id_factor=factor.id_factor,
-                emision_kg_co2e=emision,
-            )
-        )
+        # La huella la calcula el listener de RF14 (services/huella.py) al guardar el registro
+        emision = registro.huella.emision_kg_co2e
 
         nuevo = {
             "id": registro.id_registro,

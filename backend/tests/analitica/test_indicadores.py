@@ -5,7 +5,7 @@ import time
 import pytest
 
 from app.extensions import db
-from tests.datos_modulo6 import cargar_escenario, crear_catalogos, registro
+from tests.analitica.datos_modulo6 import cargar_escenario, crear_catalogos, registro
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ def cat(app):
 
 
 def _id(cat, clave):
-    return cat["periodos"][clave].id_periodo
+    return cat["periodos"][clave].id
 
 
 def test_resumen_de_un_periodo(client, cat):
@@ -76,9 +76,9 @@ def test_comparar_areas(client, cat):
 
 @pytest.mark.parametrize(
     "url,status",
-    [("/api/indicadores/resumen", 400), ("/api/indicadores/resumen?periodo=999", 404),
-     ("/api/indicadores/resumen?periodo=abc", 400), ("/api/indicadores/comparar?periodos=1", 400),
-     ("/api/indicadores/resumen?desde=2030-01", 404), ("/api/indicadores/comparar?areas=1&periodo=1", 400)],
+    [("/api/indicadores/resumen", 422), ("/api/indicadores/resumen?periodo=999", 404),
+     ("/api/indicadores/resumen?periodo=abc", 422), ("/api/indicadores/comparar?periodos=1", 422),
+     ("/api/indicadores/resumen?desde=2030-01", 404), ("/api/indicadores/comparar?areas=1&periodo=1", 422)],
 )  # fmt: skip
 def test_errores(client, cat, url, status):
     res = client.get(url)

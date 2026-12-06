@@ -7,10 +7,7 @@ Orden de prioridad de los rubros:
 """
 
 from app.extensions import db
-from app.models.meta import MetaReduccion
-from app.models.periodo import PeriodoRegistro
-from app.models.recomendacion import CatRecomendacion
-from app.models.recurso import CatRecursoResiduo
+from app.models import CatRecomendacion, CatRecursoResiduo, MetaReduccion, Periodo
 from app.services.catalogo_recomendaciones import RECOMENDACIONES
 from app.services.clasificacion import RUBROS, normalizar, rubro_de_recurso
 from app.services.indicadores import comparar_periodos
@@ -20,8 +17,8 @@ ORDEN_CRITERIO = {"ALTO": 0, "MEDIO": 1, "BAJO": 2}
 
 def periodo_anterior(periodo):
     return (
-        PeriodoRegistro.query.filter(PeriodoRegistro.fecha_inicio < periodo.fecha_inicio)
-        .order_by(PeriodoRegistro.fecha_inicio.desc())
+        Periodo.query.filter(Periodo.fecha_inicio < periodo.fecha_inicio)
+        .order_by(Periodo.fecha_inicio.desc())
         .first()
     )
 

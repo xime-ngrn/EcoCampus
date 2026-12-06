@@ -15,15 +15,19 @@ Cuando el administrador cambia un factor de emisión (RF6), se puede recalcular 
 completo con `recalcular_huella(id_periodo)` o con POST /api/huella/recalcular.
 """
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from sqlalchemy import event, func, or_
 from sqlalchemy.orm import Session
 
 from app.extensions import db
-from app.models.factor import FactorEmisionConversion
-from app.models.huella import HuellaCarbono
-from app.models.periodo import PeriodoRegistro
-from app.models.recurso import CatRecursoResiduo
-from app.models.registro import RegistroAmbiental
+from app.models import (
+    CatRecursoResiduo,
+    FactorEmisionConversion,
+    HuellaCarbono,
+    Periodo,
+    RegistroAmbiental,
+)
 from app.services.clasificacion import factor_kg_co2e_por_unidad, rubro_de_recurso
 
 ESTADO_VIGENTE = "VIGENTE"
@@ -62,9 +66,11 @@ def obtener_factor_vigente(session, id_recurso, periodo=None):
 
 
 def calcular_emision(cantidad, factor, unidad_capturada):
-    """kg CO2e de una cantidad capturada con un factor dado (redondeado a 4 decimales, como la BD)."""
+    """kg CO2e de una cantidad capturada con un factor dado (4 decimales, como NUMERIC(14,4))."""
     por_unidad = factor_kg_co2e_por_unidad(factor.valor_factor, factor.unidad_factor, unidad_capturada)
-    return round(float(cantidad) * por_unidad, 4)
+    return (Decimal(str(cantidad)) * Decimal(str(por_unidad))).quantize(
+        Decimal("0.0001"), rounding=ROUND_HALF_UP
+    )
 
 
 def sincronizar_huella(session, registro):
@@ -74,7 +80,7 @@ def sincronizar_huella(session, registro):
             registro.huella = None  # delete-orphan la elimina
         return None
 
-    periodo = registro.periodo or session.get(PeriodoRegistro, registro.id_periodo)
+    periodo = session.get(Periodo, registro.id_periodo)
     factor = obtener_factor_vigente(session, registro.id_recurso, periodo)
     if factor is None:
         # Sin factor configurado (p. ej. un residuo sin factor): no hay emisión que reportar

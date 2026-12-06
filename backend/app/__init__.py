@@ -20,6 +20,9 @@ def create_app(config_class=Config):
     # Importa los modelos para que Flask-Migrate los detecte
     from . import models  # noqa: F401
 
+    # RF14: listener que calcula la huella de cada registro al guardarlo, modificarlo o borrarlo
+    from .services import huella  # noqa: F401
+
     # Rutas
     from .routes import register_blueprints
 

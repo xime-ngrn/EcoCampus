@@ -31,8 +31,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.models.meta import MetaReduccion
-from app.models.periodo import PeriodoRegistro
+from app.models import MetaReduccion, Periodo
 from app.services.clasificacion import RUBROS, UNIDAD_RUBRO, rubro_de_recurso
 from app.services.indicadores import periodos_en_rango, resumen, tendencias
 from app.services.recomendaciones import recomendaciones_priorizadas
@@ -375,8 +374,8 @@ def indicadores_piecc(anio, trimestre, anio_base=2025):
         "anio": anio,
         "trimestre": trimestre,
         "anioBase": anio_base,
-        "periodos": [p.nombre_periodo for p in periodos],
-        "periodosBase": [p.nombre_periodo for p in base_periodos],
+        "periodos": [p.nombre for p in periodos],
+        "periodosBase": [p.nombre for p in base_periodos],
         "indicadores": filas,
         "resumen": actual,
     }
@@ -435,8 +434,8 @@ def _pie_de_pagina(canvas, doc):
 def _periodos_para_tendencia(periodo_final, n=6):
     return list(
         reversed(
-            PeriodoRegistro.query.filter(PeriodoRegistro.fecha_inicio <= periodo_final.fecha_inicio)
-            .order_by(PeriodoRegistro.fecha_inicio.desc())
+            Periodo.query.filter(Periodo.fecha_inicio <= periodo_final.fecha_inicio)
+            .order_by(Periodo.fecha_inicio.desc())
             .limit(n)
             .all()
         )

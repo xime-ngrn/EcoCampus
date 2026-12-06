@@ -1,21 +1,17 @@
-"""Lectura de parámetros comunes de los endpoints del Módulo 6."""
+"""Lectura de parámetros comunes de los endpoints del Módulo 6.
+
+Los errores salen como ReglaNegocioError → { "mensaje", "errores": { parametro: texto } }:
+422 si el parámetro está mal escrito y 404 si el periodo o el área no existen.
+"""
 
 from datetime import date
 
-from flask import jsonify
-
+from app.services.errores import ReglaNegocioError
 from app.services.indicadores import periodos_en_rango, periodos_por_ids
 
 
-class ParametroInvalido(Exception):
-    def __init__(self, mensaje, status=400):
-        super().__init__(mensaje)
-        self.mensaje = mensaje
-        self.status = status
-
-
-def error(mensaje, status):
-    return jsonify(mensaje=mensaje), status
+def invalido(nombre, mensaje):
+    return ReglaNegocioError(mensaje, 422, {nombre: mensaje})
 
 
 def lista_enteros(texto, nombre):
@@ -24,18 +20,18 @@ def lista_enteros(texto, nombre):
     try:
         return [int(x) for x in str(texto).split(",") if x.strip()]
     except ValueError:
-        raise ParametroInvalido(f"'{nombre}' debe ser una lista de números separados por coma.")
+        raise invalido(nombre, f"'{nombre}' debe ser una lista de números separados por coma.")
 
 
 def entero(texto, nombre, requerido=False):
     if texto in (None, ""):
         if requerido:
-            raise ParametroInvalido(f"Falta el parámetro '{nombre}'.")
+            raise invalido(nombre, f"Falta el parámetro '{nombre}'.")
         return None
     try:
         return int(texto)
-    except ValueError:
-        raise ParametroInvalido(f"'{nombre}' debe ser un número.")
+    except (TypeError, ValueError):
+        raise invalido(nombre, f"'{nombre}' debe ser un número.")
 
 
 def fecha(texto, nombre, fin_de_mes=False):
@@ -51,7 +47,7 @@ def fecha(texto, nombre, fin_de_mes=False):
             return date.fromordinal(siguiente.toordinal() - 1)
         return date.fromisoformat(texto)
     except ValueError:
-        raise ParametroInvalido(f"'{nombre}' debe tener formato AAAA-MM-DD o AAAA-MM.")
+        raise invalido(nombre, f"'{nombre}' debe tener formato AAAA-MM-DD o AAAA-MM.")
 
 
 def leer_periodos(args, minimo=1):
@@ -65,16 +61,16 @@ def leer_periodos(args, minimo=1):
         try:
             periodos = periodos_por_ids(ids)
         except LookupError as e:
-            raise ParametroInvalido(str(e), 404)
+            raise ReglaNegocioError(str(e), 404)
     else:
         desde = fecha(args.get("desde"), "desde")
         hasta = fecha(args.get("hasta"), "hasta", fin_de_mes=True)
         if not (desde or hasta):
-            raise ParametroInvalido("Indica 'periodo', 'periodos' o un rango 'desde'/'hasta'.")
+            raise invalido("periodo", "Indica 'periodo', 'periodos' o un rango 'desde'/'hasta'.")
         periodos = periodos_en_rango(desde, hasta)
 
     if len(periodos) < minimo:
         if minimo == 1:
-            raise ParametroInvalido("No hay periodos en el rango indicado.", 404)
-        raise ParametroInvalido(f"Se necesitan al menos {minimo} periodos para comparar.")
+            raise ReglaNegocioError("No hay periodos en el rango indicado.", 404)
+        raise invalido("periodos", f"Se necesitan al menos {minimo} periodos para comparar.")
     return periodos

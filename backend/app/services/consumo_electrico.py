@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import func, select
 
 from ..extensions import db
-from ..models import AreaEdificio, HuellaCarbono, RegistroAmbiental
+from ..models import AreaEdificio, RegistroAmbiental
 from . import evidencias
 from .bitacora import registrar_bitacora
 from .catalogos import factor_vigente, obtener_recurso, prefijo_folio
@@ -38,7 +38,6 @@ LIMITES = {
     "observaciones_max": 500,
 }
 DOS_DECIMALES = Decimal("0.01")
-CUATRO_DECIMALES = Decimal("0.0001")
 
 
 # ------------------------------------------------------------------- utilidades
@@ -216,8 +215,8 @@ def registrar(datos: dict, archivo, usuario) -> dict:
             409,
         )
 
-    factor = factor_vigente(recurso)
-    emision = (cantidad * factor.valor_factor).quantize(CUATRO_DECIMALES, rounding=ROUND_HALF_UP)
+    # Sin factor vigente no hay huella que calcular: se avisa antes de guardar (503)
+    factor_vigente(recurso)
 
     ruta = None
     try:
@@ -238,18 +237,12 @@ def registrar(datos: dict, archivo, usuario) -> dict:
         db.session.add(registro)
         db.session.flush()
         registro.folio = f"{prefijo_folio('electricidad')}-{registro.id_registro:06d}"
-        db.session.add(
-            HuellaCarbono(
-                id_registro=registro.id_registro,
-                id_periodo=periodo.id,
-                id_factor=factor.id_factor,
-                emision_kg_co2e=emision,
-            )
-        )
         evidencia = None
         if validado:
             evidencia, ruta = evidencias.guardar(registro, validado)
         db.session.flush()
+        # La huella la calcula el listener de RF14 (services/huella.py) al guardar el registro
+        emision, factor = registro.huella.emision_kg_co2e, registro.huella.factor
         registrar_bitacora(
             usuario.id_usuario,
             "CREAR",

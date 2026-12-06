@@ -8,7 +8,7 @@ from app.models import (
     CatRecursoResiduo,
     FactorEmisionConversion,
     MetaReduccion,
-    PeriodoRegistro,
+    Periodo,
     RegistroAmbiental,
     Rol,
     Usuario,
@@ -50,7 +50,7 @@ def crear_catalogos():
     db.session.add_all(factores.values())
 
     def periodo(nombre, inicio, fin, alumnos, dias):
-        return PeriodoRegistro(nombre_periodo=nombre, fecha_inicio=inicio, fecha_fin=fin, estado="CERRADO",
+        return Periodo(nombre=nombre, fecha_inicio=inicio, fecha_fin=fin, estado="CERRADO",
                                poblacion_alumnos=alumnos, poblacion_docentes=80, poblacion_paae=20, dias_habiles=dias)  # fmt: skip
 
     periodos = {
@@ -66,7 +66,7 @@ def crear_catalogos():
 
 def registro(cat, rec, periodo, cantidad, unidad, area=0, tipo="MEDIDO", destino=None, folio=None):
     r = RegistroAmbiental(
-        folio=folio, id_periodo=cat["periodos"][periodo].id_periodo, id_recurso=cat["recursos"][rec].id_recurso,
+        folio=folio, id_periodo=cat["periodos"][periodo].id, id_recurso=cat["recursos"][rec].id_recurso,
         id_area=cat["areas"][area].id_area, id_usuario_capturista=cat["usuario"].id_usuario,
         tipo_ingreso=tipo, cantidad=cantidad, unidad_capturada=unidad, destino_residuo=destino,
     )  # fmt: skip
@@ -86,8 +86,8 @@ def cargar_escenario(cat):
         registro(cat, "reciclable", per, 100, "kg", destino="Disposición final")
     db.session.commit()
     meta = MetaReduccion(
-        id_recurso=cat["recursos"]["papel"].id_recurso, id_periodo_base=cat["periodos"]["2025-01"].id_periodo,
-        id_periodo_objetivo=cat["periodos"]["2026-02"].id_periodo, id_usuario_directivo=cat["usuario"].id_usuario,
+        id_recurso=cat["recursos"]["papel"].id_recurso, id_periodo_base=cat["periodos"]["2025-01"].id,
+        id_periodo_objetivo=cat["periodos"]["2026-02"].id, id_usuario_directivo=cat["usuario"].id_usuario,
         porcentaje_reduccion=10, valor_base=40, valor_objetivo=36, porcentaje_avance=0, color_semaforo="ROJO",
     )  # fmt: skip
     db.session.add(meta)

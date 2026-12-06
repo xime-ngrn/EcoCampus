@@ -8,7 +8,7 @@ import pytest
 from app.models import CatRecomendacion
 from app.services.catalogo_recomendaciones import RECOMENDACIONES
 from app.services.recomendaciones import precargar_recomendaciones
-from tests.datos_modulo6 import cargar_escenario, crear_catalogos
+from tests.analitica.datos_modulo6 import cargar_escenario, crear_catalogos
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def test_precarga_idempotente(cat):
 
 
 def test_recomendaciones_priorizadas(client, cat):
-    d = client.get(f"/api/recomendaciones?periodo={cat['periodos']['2026-02'].id_periodo}").get_json()
+    d = client.get(f"/api/recomendaciones?periodo={cat['periodos']['2026-02'].id}").get_json()
     rubros = [r["rubro"] for r in d]
     # 1º papel (meta en rojo); 2º el que más aumentó por persona vs ene-2026: ninguno de los demás aumentó
     assert rubros[0] == "papel" and d[0]["motivo"] == "Meta en rojo"
@@ -37,7 +37,7 @@ def test_recomendaciones_priorizadas(client, cat):
 
 
 def test_recomendaciones_mayor_aumento_primero(client, cat):
-    d = client.get(f"/api/recomendaciones?periodo={cat['periodos']['2025-02'].id_periodo}").get_json()
+    d = client.get(f"/api/recomendaciones?periodo={cat['periodos']['2025-02'].id}").get_json()
     # Ene→Feb 2025: todos suben; papel va primero por estar en rojo, luego el de mayor aumento (electricidad 6.7 %)
     orden = list(dict.fromkeys(r["rubro"] for r in d))
     assert orden[:2] == ["papel", "electricidad"]
@@ -46,11 +46,11 @@ def test_recomendaciones_mayor_aumento_primero(client, cat):
 def test_recomendaciones_filtro_y_error(client, cat):
     d = client.get("/api/recomendaciones?rubro=agua").get_json()
     assert d and all(r["rubro"] == "agua" for r in d)
-    assert client.get("/api/recomendaciones?rubro=gas").status_code == 400
+    assert client.get("/api/recomendaciones?rubro=gas").status_code == 422
 
 
 def test_csv(client, cat):
-    res = client.get(f"/api/exportar/csv?periodo={cat['periodos']['2026-01'].id_periodo}")
+    res = client.get(f"/api/exportar/csv?periodo={cat['periodos']['2026-01'].id}")
     assert res.status_code == 200
     assert res.mimetype == "text/csv"
     assert "attachment" in res.headers["Content-Disposition"]
@@ -62,12 +62,12 @@ def test_csv(client, cat):
     assert {f["medido_o_estimado"] for f in elec} == {"medido", "estimado"}
     org = next(f for f in filas if f["recurso"] == "Residuos orgánicos")
     assert org["valorizado"] == "si" and float(org["emision_kg_co2e"]) == pytest.approx(30)
-    assert client.get("/api/exportar/csv").status_code == 400
+    assert client.get("/api/exportar/csv").status_code == 422
     assert client.get("/api/exportar/csv?periodo=999").status_code == 404
 
 
 def test_pdf_periodo(client, cat):
-    res = client.get(f"/api/reportes/pdf?periodo={cat['periodos']['2026-02'].id_periodo}")
+    res = client.get(f"/api/reportes/pdf?periodo={cat['periodos']['2026-02'].id}")
     assert res.status_code == 200
     assert res.mimetype == "application/pdf"
     assert res.data[:4] == b"%PDF"
@@ -84,5 +84,5 @@ def test_piecc_trimestral(client, cat):
 
     res = client.get("/api/reportes/pdf?anio=2026&trimestre=1")
     assert res.status_code == 200 and res.data[:4] == b"%PDF"
-    assert client.get("/api/reportes/pdf?anio=2026&trimestre=5").status_code == 400
+    assert client.get("/api/reportes/pdf?anio=2026&trimestre=5").status_code == 422
     assert client.get("/api/reportes/piecc?anio=2030&trimestre=1").status_code == 404

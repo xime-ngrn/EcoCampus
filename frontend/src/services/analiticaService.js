@@ -6,10 +6,7 @@
  *   { periodo: 3 }  ·  { periodos: '1,2,3' }  ·  { desde: '2026-01', hasta: '2026-03' }
  *   Opcional: { area: 2 }
  */
-import { api, ApiError } from './api'
-import { leerSesion } from '@/utils/session'
-
-const BASE_URL = import.meta.env.VITE_API_URL ?? '/api'
+import { api, guardarArchivo } from './api'
 
 /**
  * RF15 · Totales del dashboard.
@@ -66,37 +63,20 @@ export function obtenerIndicadoresPiecc(anio, trimestre) {
   return api.get('/reportes/piecc', { params: { anio, trimestre } })
 }
 
-/** Descarga un archivo del backend con el token de sesión y abre el diálogo de guardar. */
-async function descargar(ruta, params, nombrePorDefecto) {
-  const url = new URL(BASE_URL + ruta, window.location.origin)
-  Object.entries(params ?? {}).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v)
-  })
-  const headers = {}
-  const token = leerSesion()?.token
-  if (token) headers.Authorization = `Bearer ${token}`
-
-  const respuesta = await fetch(url, { headers })
-  if (!respuesta.ok) {
-    const datos = await respuesta.json().catch(() => null)
-    throw new ApiError(datos?.mensaje ?? `Error ${respuesta.status}`, respuesta.status, datos)
-  }
-  const nombre =
-    /filename="([^"]+)"/.exec(respuesta.headers.get('Content-Disposition') ?? '')?.[1] ??
-    nombrePorDefecto
-  const enlace = document.createElement('a')
-  enlace.href = URL.createObjectURL(await respuesta.blob())
-  enlace.download = nombre
-  enlace.click()
-  URL.revokeObjectURL(enlace.href)
+/** Descarga un archivo con la sesión (api.descargar) y abre el diálogo de guardar. */
+async function descargar(ruta, params) {
+  guardarArchivo(await api.descargar(ruta, { params }))
 }
 
 /** RF20 · Reporte PDF de un periodo ({ periodo }) o trimestral PIECC-IPN ({ anio, trimestre }). */
 export function descargarReportePdf(filtros) {
-  return descargar('/reportes/pdf', filtros, 'ecocampus_reporte.pdf')
+  return descargar('/reportes/pdf', filtros)
 }
 
-/** RF21 · Exportar los registros de un periodo a CSV (solo administrador). */
+/**
+ * Exporta los registros de un periodo a CSV (solo administrador). El Excel de RF21 está en
+ * exportacionesService.exportarRegistrosExcel().
+ */
 export function exportarCsv(periodo) {
-  return descargar('/exportar/csv', { periodo }, 'ecocampus_registros.csv')
+  return descargar('/exportar/csv', { periodo })
 }
