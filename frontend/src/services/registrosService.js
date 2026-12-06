@@ -175,13 +175,14 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
-  // Validación del rango configurado para el recurso.
-  if (cantidad < Number(recurso.rangoMin) || cantidad > Number(recurso.rangoMax)) {
+  // Como RF12 en el backend: fuera del rango de RF6 solo se acepta con observaciones
+  const fueraDeRango = cantidad < Number(recurso.rangoMin) || cantidad > Number(recurso.rangoMax)
+  if (fueraDeRango && !datos.observaciones?.trim()) {
+    const motivo =
+      `La cantidad (${cantidad.toFixed(2)} m³) está fuera del rango esperado ` +
+      `(${recurso.rangoMin} a ${recurso.rangoMax} m³). Explica el motivo en las observaciones para poder guardarla.`
     return respuestaMock(null, {
-      error: new ApiError(
-        `El consumo calculado (${cantidad.toFixed(2)} m³) está fuera del rango permitido (${recurso.rangoMin} a ${recurso.rangoMax} m³).`,
-        422,
-      ),
+      error: new ApiError(motivo, 422, { mensaje: motivo, errores: { observaciones: motivo } }),
     })
   }
 
@@ -208,7 +209,7 @@ export async function registrarConsumoAgua(datos) {
     kgCO2e: factorVigente
       ? Math.round(calcularEmisiones(cantidadRedondeada, factorVigente.valor) * 10_000) / 10_000
       : null,
-    validacion: 'valido',
+    validacion: fueraDeRango ? 'fuera_de_rango_justificado' : 'valido',
     capturistaId: usuario?.id,
     capturista: abreviarNombre(usuario?.nombre),
     evidenciaUrl: null,
