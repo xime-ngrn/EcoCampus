@@ -59,6 +59,12 @@ class RegistroAmbiental(db.Model):
     # Índice de db/schema.sql para las consultas por periodo y recurso (RNF7)
     __table_args__ = (db.Index("idx_registro_periodo_recurso", "id_periodo", "id_recurso"),)
 
+    # RF14: la huella vive y muere con su registro. La crea y actualiza el listener de
+    # services/huella.py al guardar; los módulos de captura solo la leen.
+    huella = db.relationship(
+        "HuellaCarbono", back_populates="registro", uselist=False, cascade="all, delete-orphan"
+    )
+
 
 class EvidenciaDocumental(db.Model):
     __tablename__ = "evidencia_documental"
@@ -86,6 +92,9 @@ class HuellaCarbono(db.Model):
     # Índice de db/schema.sql para sumar la huella por periodo (RNF7)
     __table_args__ = (db.Index("idx_huella_periodo", "id_periodo"),)
 
+    registro = db.relationship("RegistroAmbiental", back_populates="huella")
+    factor = db.relationship("FactorEmisionConversion")
+
 
 class MetaReduccion(db.Model):
     __tablename__ = "meta_reduccion"
@@ -102,6 +111,9 @@ class MetaReduccion(db.Model):
     porcentaje_avance = db.Column(db.Numeric(5, 2), nullable=False, default=0)
     color_semaforo = db.Column(db.String(10), nullable=False, default="ROJO")
     estado_meta = db.Column(db.String(15), nullable=False, default="ACTIVA")
+
+    recurso = db.relationship("CatRecursoResiduo")
+    area = db.relationship("AreaEdificio")
 
 
 class CatRecomendacion(db.Model):
