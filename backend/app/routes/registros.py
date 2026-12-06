@@ -1,6 +1,10 @@
+"""Captura de registros ambientales: agua (RF7), electricidad (RF8) y evidencias (RF11)."""
+
 from flask import Blueprint, jsonify, request, send_file
 
 from ..services import consumo_electrico, evidencias
+from ..services import registros_service as agua
+from ..services.errores import ReglaNegocioError
 from ..services.rbac_middleware import ADMIN, CAPTURISTA, requiere_rol, usuario_actual
 
 bp = Blueprint("registros", __name__)
@@ -10,6 +14,44 @@ def _rol(usuario) -> str:
     return (usuario.rol.nombre_rol if usuario.rol else "").lower()
 
 
+def _cuerpo() -> dict:
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        raise ReglaNegocioError("Envía un cuerpo JSON válido.", 400)
+    return datos
+
+
+# ------------------------------------------------------------------- RF7 · agua
+@bp.get("/registros/recursos")
+@requiere_rol()
+def listar_recursos():
+    return jsonify(agua.listar_recursos())
+
+
+@bp.get("/registros/areas")
+@requiere_rol()
+def listar_areas():
+    return jsonify(agua.listar_areas())
+
+
+@bp.get("/registros/periodos-abiertos")
+@requiere_rol()
+def listar_periodos_abiertos():
+    return jsonify(agua.listar_periodos_abiertos())
+
+
+@bp.post("/registros/agua")
+@requiere_rol(CAPTURISTA)
+def registrar_agua():
+    """RF7. JSON { periodoId, recursoId, areaId, metodo, lecturaInicial?, lecturaFinal?, observaciones? }.
+
+    201 → { id, folio, cantidad, unidad, kgCO2e, tipoIngreso, ... }
+    404/409 → periodo o área inexistente, periodo cerrado o registro duplicado · 422 → datos inválidos
+    """
+    return jsonify(agua.registrar_consumo_agua(_cuerpo(), usuario_actual().id_usuario)), 201
+
+
+# ------------------------------------------------------------ RF8 · electricidad
 @bp.post("/registros/electricidad")
 @requiere_rol(CAPTURISTA)
 def registrar_electricidad():
@@ -23,6 +65,7 @@ def registrar_electricidad():
     return jsonify(respuesta), 201
 
 
+# --------------------------------------------------------------- RF11 · evidencias
 @bp.get("/registros/<int:registro_id>/evidencias")
 @requiere_rol(ADMIN, CAPTURISTA)
 def listar_evidencias(registro_id):

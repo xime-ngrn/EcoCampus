@@ -53,7 +53,7 @@ export const appRoutes = [
       {
         path: 'agua',
         name: 'consumo-agua',
-        component: EnConstruccion,
+        component: () => import('@/views/registros/RegistrarConsumoAguaView.vue'),
         meta: { title: 'Registrar consumo de agua' },
       },
       {
