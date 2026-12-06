@@ -81,9 +81,7 @@ export async function registrarConsumoAgua(datos) {
     return api.post('/registros/agua', datos)
   }
 
-  const periodo = PERIODOS_MOCK.find(
-    (p) => p.id === Number(datos.periodoId),
-  )
+  const periodo = PERIODOS_MOCK.find((p) => p.id === Number(datos.periodoId))
 
   if (!periodo || periodo.estado?.toLowerCase() !== 'abierto') {
     return respuestaMock(null, {
@@ -91,9 +89,7 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
-  const recurso = RECURSOS_MOCK.find(
-    (r) => r.id === Number(datos.recursoId),
-  )
+  const recurso = RECURSOS_MOCK.find((r) => r.id === Number(datos.recursoId))
 
   if (!recurso || recurso.nombre !== 'AGUA') {
     return respuestaMock(null, {
@@ -101,9 +97,7 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
-  const area = AREAS_MOCK.find(
-    (a) => a.id === Number(datos.areaId),
-  )
+  const area = AREAS_MOCK.find((a) => a.id === Number(datos.areaId))
 
   if (!area) {
     return respuestaMock(null, {
@@ -142,9 +136,7 @@ export async function registrarConsumoAgua(datos) {
       lectura_final: lecturaFinal,
     }
   } else if (metodo === 'PROXY') {
-    const factor = FACTORES_MOCK.find(
-      (f) => f.recursoId === recurso.id && f.esVigente,
-    )
+    const factor = FACTORES_MOCK.find((f) => f.recursoId === recurso.id && f.esVigente)
 
     const parametros = factor?.parametrosProxy
     const dotacion = Number(parametros?.dotacion_litros_alumno_dia)
@@ -184,10 +176,7 @@ export async function registrarConsumoAgua(datos) {
   }
 
   // Validación del rango configurado para el recurso.
-  if (
-    cantidad < Number(recurso.rangoMin) ||
-    cantidad > Number(recurso.rangoMax)
-  ) {
+  if (cantidad < Number(recurso.rangoMin) || cantidad > Number(recurso.rangoMax)) {
     return respuestaMock(null, {
       error: new ApiError(
         `El consumo calculado (${cantidad.toFixed(2)} m³) está fuera del rango permitido (${recurso.rangoMin} a ${recurso.rangoMax} m³).`,

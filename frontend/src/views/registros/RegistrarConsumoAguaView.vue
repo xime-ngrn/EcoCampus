@@ -1,8 +1,8 @@
-
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { CircleCheck, CircleExclamationPoint, Droplets } from '@lucide/vue'
 
+import TiposConsumoNav from '@/components/captura/TiposConsumoNav.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import {
   listarAreas,
@@ -30,9 +30,7 @@ const formulario = reactive({
   observaciones: '',
 })
 
-const recursoAgua = computed(() =>
-  recursos.value.find((r) => r.nombre === 'AGUA'),
-)
+const recursoAgua = computed(() => recursos.value.find((r) => r.nombre === 'AGUA'))
 
 const periodoSeleccionado = computed(() =>
   periodos.value.find((p) => p.id === Number(formulario.periodoId)),
@@ -98,10 +96,7 @@ async function guardarRegistro() {
     return
   }
 
-  if (
-    formulario.metodo === 'LECTURA_DIRECTA' &&
-    consumoCalculado.value === null
-  ) {
+  if (formulario.metodo === 'LECTURA_DIRECTA' && consumoCalculado.value === null) {
     error.value = 'Verifica que la lectura final sea mayor que la inicial.'
     return
   }
@@ -126,7 +121,7 @@ async function guardarRegistro() {
 
     aviso.value = {
       tipo: 'success',
-      texto: `Consumo de ${Number(resultado.cantidad).toFixed(2)} m³ registrado correctamente.`,
+      texto: `Consumo de ${Number(resultado.cantidad).toFixed(2)} m³ registrado con el folio ${resultado.folio}.`,
     }
 
     limpiarFormulario()
@@ -146,19 +141,16 @@ onMounted(cargarCatalogos)
       titulo="Registrar consumo de agua"
       subtitulo="Captura el consumo de agua de un área escolar mediante lectura directa o cálculo proxy."
     />
+    <TiposConsumoNav />
 
-    <section v-if="cargando" class="card card-body estado">
-      Cargando información...
-    </section>
+    <section v-if="cargando" class="card card-body estado">Cargando información...</section>
 
     <section v-else-if="error && !periodos.length" class="card card-body estado">
       <div class="alert alert-danger" role="alert">
         <CircleExclamationPoint :size="18" />
         {{ error }}
       </div>
-      <button type="button" class="btn btn-secondary" @click="cargarCatalogos">
-        Reintentar
-      </button>
+      <button type="button" class="btn btn-secondary" @click="cargarCatalogos">Reintentar</button>
     </section>
 
     <section v-else class="card card-body formulario">
@@ -190,12 +182,7 @@ onMounted(cargarCatalogos)
         <div class="form-grid">
           <div class="field">
             <label class="label" for="periodo">Periodo *</label>
-            <select
-              id="periodo"
-              v-model="formulario.periodoId"
-              class="select"
-              required
-            >
+            <select id="periodo" v-model="formulario.periodoId" class="select" required>
               <option value="" disabled>Selecciona un periodo</option>
               <option v-for="p in periodos" :key="p.id" :value="p.id">
                 {{ p.nombre }}
@@ -205,12 +192,7 @@ onMounted(cargarCatalogos)
 
           <div class="field">
             <label class="label" for="area">Área o edificio *</label>
-            <select
-              id="area"
-              v-model="formulario.areaId"
-              class="select"
-              required
-            >
+            <select id="area" v-model="formulario.areaId" class="select" required>
               <option value="" disabled>Selecciona un área</option>
               <option v-for="a in areas" :key="a.id" :value="a.id">
                 {{ a.nombre }}
@@ -223,7 +205,11 @@ onMounted(cargarCatalogos)
             <input
               id="recurso"
               class="input"
-              :value="recursoAgua ? `${recursoAgua.nombre} (${recursoAgua.unidadMedida})` : 'No disponible'"
+              :value="
+                recursoAgua
+                  ? `${recursoAgua.nombre} (${recursoAgua.unidadMedida})`
+                  : 'No disponible'
+              "
               disabled
             />
           </div>
@@ -277,9 +263,7 @@ onMounted(cargarCatalogos)
 
           <div class="resultado" aria-live="polite">
             <span class="text-muted">Consumo calculado</span>
-            <strong v-if="consumoCalculado !== null">
-              {{ consumoCalculado.toFixed(2) }} m³
-            </strong>
+            <strong v-if="consumoCalculado !== null"> {{ consumoCalculado.toFixed(2) }} m³ </strong>
             <strong v-else>—</strong>
             <small>Lectura final − lectura inicial</small>
           </div>
@@ -290,8 +274,8 @@ onMounted(cargarCatalogos)
 
           <h3>Cálculo por método proxy</h3>
           <p class="text-muted">
-            El consumo se estima usando la dotación configurada y los datos de población
-            y días hábiles del periodo seleccionado.
+            El consumo se estima usando la dotación configurada y los datos de población y días
+            hábiles del periodo seleccionado.
           </p>
 
           <div v-if="periodoSeleccionado" class="datos-periodo">
@@ -306,8 +290,8 @@ onMounted(cargarCatalogos)
           </div>
 
           <p class="nota">
-            El servidor realizará el cálculo y verificará que el resultado esté dentro
-            del rango permitido.
+            El servidor realizará el cálculo y verificará que el resultado esté dentro del rango
+            permitido.
           </p>
         </template>
 
@@ -332,11 +316,7 @@ onMounted(cargarCatalogos)
           >
             Limpiar
           </button>
-          <button
-            type="submit"
-            class="btn btn-primary"
-            :disabled="guardando || !recursoAgua"
-          >
+          <button type="submit" class="btn btn-primary" :disabled="guardando || !recursoAgua">
             {{ guardando ? 'Registrando...' : 'Registrar consumo' }}
           </button>
         </div>
