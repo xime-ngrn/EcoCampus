@@ -175,13 +175,14 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
-  // Validación del rango configurado para el recurso.
-  if (cantidad < Number(recurso.rangoMin) || cantidad > Number(recurso.rangoMax)) {
+  // Como RF12 en el backend: fuera del rango de RF6 solo se acepta con observaciones
+  const fueraDeRango = cantidad < Number(recurso.rangoMin) || cantidad > Number(recurso.rangoMax)
+  if (fueraDeRango && !datos.observaciones?.trim()) {
+    const motivo =
+      `La cantidad (${cantidad.toFixed(2)} m³) está fuera del rango esperado ` +
+      `(${recurso.rangoMin} a ${recurso.rangoMax} m³). Explica el motivo en las observaciones para poder guardarla.`
     return respuestaMock(null, {
-      error: new ApiError(
-        `El consumo calculado (${cantidad.toFixed(2)} m³) está fuera del rango permitido (${recurso.rangoMin} a ${recurso.rangoMax} m³).`,
-        422,
-      ),
+      error: new ApiError(motivo, 422, { mensaje: motivo, errores: { observaciones: motivo } }),
     })
   }
 
@@ -208,7 +209,7 @@ export async function registrarConsumoAgua(datos) {
     kgCO2e: factorVigente
       ? Math.round(calcularEmisiones(cantidadRedondeada, factorVigente.valor) * 10_000) / 10_000
       : null,
-    validacion: 'valido',
+    validacion: fueraDeRango ? 'fuera_de_rango_justificado' : 'valido',
     capturistaId: usuario?.id,
     capturista: abreviarNombre(usuario?.nombre),
     evidenciaUrl: null,
@@ -274,7 +275,6 @@ export async function eliminarRegistro(id) {
   return api.delete(`/registros/${id}`)
 }
 
-
 /**
  * RF13 · Actualiza la cantidad de un registro.
  * Por ahora funciona únicamente con datos simulados.
@@ -282,10 +282,7 @@ export async function eliminarRegistro(id) {
 export async function actualizarRegistro(id, datos) {
   if (!USE_MOCKS) {
     return respuestaMock(null, {
-      error: new ApiError(
-        'La edición con el backend todavía no está disponible.',
-        501,
-      ),
+      error: new ApiError('La edición con el backend todavía no está disponible.', 501),
     })
   }
 
@@ -314,7 +311,7 @@ export async function actualizarRegistro(id, datos) {
   // Conserva la relación entre consumo y emisiones del registro de prueba.
   const kgCO2e =
     registro.cantidad > 0 && Number.isFinite(registro.kgCO2e)
-      ? Math.round((registro.kgCO2e * cantidad / registro.cantidad) * 10000) / 10000
+      ? Math.round(((registro.kgCO2e * cantidad) / registro.cantidad) * 10000) / 10000
       : registro.kgCO2e
 
   const actualizado = {
@@ -323,9 +320,7 @@ export async function actualizarRegistro(id, datos) {
     kgCO2e,
   }
 
-  registrosMock = registrosMock.map((r) =>
-    r.id === Number(id) ? actualizado : r,
-  )
+  registrosMock = registrosMock.map((r) => (r.id === Number(id) ? actualizado : r))
 
   return respuestaMock(actualizado)
 }

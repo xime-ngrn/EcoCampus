@@ -138,7 +138,7 @@ Registro de residuos con criterios del PIECC-IPN, validación automática de tod
 | RF | Nombre | Prioridad | Resumen |
 |---|---|---|---|
 | RF10 | Registrar generación y manejo de residuos | Alta | Categorías: orgánicos, inorgánicos reciclables, inorgánicos no reciclables, manejo especial y peligrosos. Destinos: reutilización, reciclaje, composta o disposición final. Calcula el % de residuos valorizados. |
-| RF12 | Validar datos capturados | Alta | Antes de guardar, verifica que la cantidad sea numérica, positiva y esté dentro del rango de RF6, y que no exista otro registro con el mismo recurso, periodo y área. Si falla, muestra el motivo. |
+| RF12 | Validar datos capturados | Alta | Antes de guardar, verifica que la cantidad sea numérica y positiva, que esté dentro del rango de RF6 (si sale del rango, solo se acepta con observaciones que lo justifiquen y queda marcada como «fuera de rango justificado») y que no exista otro registro vigente con el mismo recurso, periodo y área. Si falla, muestra el motivo. |
 | RF17 | Definir metas de reducción | Alta | El directivo fija un rubro, un área, un % de reducción, un periodo base y un periodo objetivo. El sistema calcula el valor objetivo. |
 | RF18 | Dar seguimiento a metas | Media | `Avance = (base − actual) / (base − objetivo) × 100`. Semáforo: verde ≥ 100 %, amarillo 50–99 %, rojo < 50 %. |
  

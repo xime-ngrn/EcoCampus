@@ -119,14 +119,19 @@ async function guardarRegistro() {
   try {
     const resultado = await registrarConsumoAgua(datos)
 
+    const fueraDeRango = resultado.validacion === 'fuera_de_rango_justificado'
     aviso.value = {
       tipo: 'success',
-      texto: `Consumo de ${Number(resultado.cantidad).toFixed(2)} m³ registrado con el folio ${resultado.folio}.`,
+      texto:
+        `Consumo de ${Number(resultado.cantidad).toFixed(2)} m³ registrado con el folio ${resultado.folio}.` +
+        (fueraDeRango ? ' Quedó marcado como fuera de rango, con tu justificación.' : ''),
     }
 
     limpiarFormulario()
   } catch (e) {
-    error.value = e.message || 'No fue posible registrar el consumo.'
+    // RF12: el motivo viene en el mensaje y, por campo, en datos.errores
+    const motivos = [e.message, ...Object.values(e.datos?.errores ?? {})].filter(Boolean)
+    error.value = [...new Set(motivos)].join(' ') || 'No fue posible registrar el consumo.'
   } finally {
     guardando.value = false
   }
@@ -291,7 +296,7 @@ onMounted(cargarCatalogos)
 
           <p class="nota">
             El servidor realizará el cálculo y verificará que el resultado esté dentro del rango
-            permitido.
+            esperado.
           </p>
         </template>
 
@@ -305,6 +310,10 @@ onMounted(cargarCatalogos)
             maxlength="500"
             placeholder="Información adicional sobre el consumo (opcional)"
           ></textarea>
+          <p v-if="recursoAgua" class="nota">
+            Obligatorias si el consumo sale del rango esperado ({{ recursoAgua.rangoMin }} a
+            {{ recursoAgua.rangoMax }} m³).
+          </p>
         </div>
 
         <div class="acciones">

@@ -8,15 +8,13 @@ ESTIMACION_PROXY, que el historial (RF22) y la exportación (RF21) distinguen co
 import json
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import func, select
-
 from app.extensions import db
 from app.models import (
     AreaEdificio,
     CatRecursoResiduo,
     RegistroAmbiental,
 )
-from app.services import catalogos, factores_service, periodos
+from app.services import catalogos, factores_service, periodos, validacion
 from app.services.bitacora import registrar_bitacora
 from app.services.errores import ReglaNegocioError
 
@@ -183,18 +181,7 @@ def calcular_consumo_agua(periodo_id, id_recurso, metodo, datos):
             {"metodo": "Selecciona lectura directa o proxy."}
         )
 
-    if cantidad < Decimal(str(recurso.rango_min)) or cantidad > Decimal(str(recurso.rango_max)):
-        raise ReglaNegocioError(
-            "El consumo calculado está fuera del rango permitido para agua.",
-            422,
-            {
-                "cantidad": (
-                    f"El consumo debe estar entre {recurso.rango_min} "
-                    f"y {recurso.rango_max} m³."
-                )
-            }
-        )
-
+    # El rango de RF6 y el duplicado los revisa RF12 (services/validacion.py) antes de guardar
     return {
         "cantidad": float(cantidad.quantize(Decimal("0.01"))),
         "unidad": recurso.unidad_medida,
@@ -204,25 +191,6 @@ def calcular_consumo_agua(periodo_id, id_recurso, metodo, datos):
         ),
         "factor": factor
     }
-
-
-def _exigir_sin_duplicado(periodo_id, id_recurso, area):
-    """Un solo registro vigente de agua por área y periodo (como en RF8); se corrige, no se repite."""
-    existente = db.session.execute(
-        select(RegistroAmbiental.id_registro, RegistroAmbiental.folio).where(
-            RegistroAmbiental.id_periodo == periodo_id,
-            RegistroAmbiental.id_recurso == id_recurso,
-            RegistroAmbiental.id_area == area.id_area,
-            func.upper(RegistroAmbiental.estado_registro) == "VIGENTE",
-        )
-    ).first()
-    if existente is not None:
-        referencia = existente.folio or f"registro {existente.id_registro}"
-        raise ReglaNegocioError(
-            f"Ya existe un registro de agua de «{area.nombre_area}» en este periodo "
-            f"({referencia}). Corrígelo desde Mis registros.",
-            409,
-        )
 
 
 def registrar_consumo_agua(datos, id_usuario):
@@ -267,9 +235,16 @@ def registrar_consumo_agua(datos, id_usuario):
             datos.get("metodo", ""),
             datos
         )
-        _exigir_sin_duplicado(periodo_id, id_recurso, area)
-
-        cantidad = Decimal(str(resultado["cantidad"]))
+        # RF12: cantidad positiva, rango de RF6 (fuera de rango solo con observaciones) y sin duplicado
+        revision = validacion.validar_registro(
+            cantidad=resultado["cantidad"],
+            recurso=obtener_recurso(id_recurso),
+            id_periodo=periodo_id,
+            area=area,
+            observaciones=observaciones,
+            unidad="m³",
+        )
+        cantidad = revision["cantidad"]
 
         registro = RegistroAmbiental(
             id_periodo=periodo_id,
@@ -306,6 +281,7 @@ def registrar_consumo_agua(datos, id_usuario):
             "estado": registro.estado_registro,
             "observaciones": registro.observaciones,
             "kgCO2e": float(emision),
+            "validacion": revision["validacion"],
         }
 
         registrar_bitacora(
