@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from ..extensions import db
 from ..models import AreaEdificio, CatRecursoResiduo, FactorEmisionConversion
+from . import factores_service
 from .errores import ReglaNegocioError
 
 # Rubro de la API → (nombre en cat_recurso_residuo, prefijo del folio)
@@ -46,15 +47,8 @@ def obtener_recurso(rubro: str) -> CatRecursoResiduo:
 
 
 def factor_vigente(recurso: CatRecursoResiduo) -> FactorEmisionConversion:
-    """Factor marcado como vigente para el recurso (el más reciente si hubiera varios)."""
-    factor = db.session.scalar(
-        select(FactorEmisionConversion)
-        .where(
-            FactorEmisionConversion.id_recurso == recurso.id_recurso,
-            FactorEmisionConversion.es_vigente.is_(True),
-        )
-        .order_by(FactorEmisionConversion.fecha_vigencia.desc())
-    )
+    """Factor vigente del recurso (RF6); sin él no se puede calcular la huella."""
+    factor = factores_service.factor_vigente(recurso.id_recurso)
     if factor is None:
         raise ReglaNegocioError(
             f"No hay un factor de emisión vigente para «{rubro_de(recurso)}». "

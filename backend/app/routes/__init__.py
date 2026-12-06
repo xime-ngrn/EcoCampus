@@ -23,7 +23,7 @@ def register_blueprints(app):
     app.register_blueprint(historial_bp, url_prefix="/api/historial")  # RF22
     app.register_blueprint(factores_bp, url_prefix="/api/factores")  # RF6
     app.register_blueprint(catalogos_bp, url_prefix="/api/catalogos")  # RF8 (y metas)
-    app.register_blueprint(registros_bp, url_prefix="/api")  # RF7, RF8, RF11 (ver routes/registros.py)
+    app.register_blueprint(registros_bp, url_prefix="/api")  # RF7, RF8, RF11
     app.register_blueprint(metas_bp, url_prefix="/api/metas")  # RF17
     app.register_blueprint(exportaciones_bp, url_prefix="/api/exportaciones")  # RF21
 

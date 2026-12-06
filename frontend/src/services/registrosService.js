@@ -1,9 +1,9 @@
 import { api, ApiError, USE_MOCKS, respuestaMock } from './api'
+import { AREAS_MOCK } from '@/mocks/areas'
 import { CATALOGO_ELECTRICIDAD_MOCK } from '@/mocks/catalogos'
+import { FACTORES_MOCK, RECURSOS_MOCK } from '@/mocks/factores'
 import { PERIODOS_MOCK } from '@/mocks/periodos'
 import { REGISTROS_MOCK } from '@/mocks/registros'
-import { FACTORES_MOCK, RECURSOS_MOCK } from '@/mocks/factores'
-import { AREAS_MOCK } from '@/mocks/areas'
 import { calcularEmisiones } from '@/utils/calculos'
 import { kwhEstimado } from '@/utils/electricidad'
 import { abreviarNombre } from '@/utils/format'
@@ -71,16 +71,17 @@ export async function listarPeriodosAbiertos() {
  *   observaciones: ''
  * }
  *
- * POST /api/registros
+ * POST /api/registros/agua
+ *
+ * 201 → { id, folio, cantidad, unidad, kgCO2e, tipoIngreso: 'LECTURA_DIRECTA' | 'ESTIMACION_PROXY', ... }
+ * 409 → periodo cerrado o ya hay un registro de agua de esa área en el periodo
  */
 export async function registrarConsumoAgua(datos) {
   if (!USE_MOCKS) {
-    return api.post('/registros', datos)
+    return api.post('/registros/agua', datos)
   }
 
-  const periodo = PERIODOS_MOCK.find(
-    (p) => p.id === Number(datos.periodoId),
-  )
+  const periodo = PERIODOS_MOCK.find((p) => p.id === Number(datos.periodoId))
 
   if (!periodo || periodo.estado?.toLowerCase() !== 'abierto') {
     return respuestaMock(null, {
@@ -88,9 +89,7 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
-  const recurso = RECURSOS_MOCK.find(
-    (r) => r.id === Number(datos.recursoId),
-  )
+  const recurso = RECURSOS_MOCK.find((r) => r.id === Number(datos.recursoId))
 
   if (!recurso || recurso.nombre !== 'AGUA') {
     return respuestaMock(null, {
@@ -98,9 +97,7 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
-  const area = AREAS_MOCK.find(
-    (a) => a.id === Number(datos.areaId),
-  )
+  const area = AREAS_MOCK.find((a) => a.id === Number(datos.areaId))
 
   if (!area) {
     return respuestaMock(null, {
@@ -139,9 +136,7 @@ export async function registrarConsumoAgua(datos) {
       lectura_final: lecturaFinal,
     }
   } else if (metodo === 'PROXY') {
-    const factor = FACTORES_MOCK.find(
-      (f) => f.recursoId === recurso.id && f.esVigente,
-    )
+    const factor = FACTORES_MOCK.find((f) => f.recursoId === recurso.id && f.esVigente)
 
     const parametros = factor?.parametrosProxy
     const dotacion = Number(parametros?.dotacion_litros_alumno_dia)
@@ -181,10 +176,7 @@ export async function registrarConsumoAgua(datos) {
   }
 
   // Validación del rango configurado para el recurso.
-  if (
-    cantidad < Number(recurso.rangoMin) ||
-    cantidad > Number(recurso.rangoMax)
-  ) {
+  if (cantidad < Number(recurso.rangoMin) || cantidad > Number(recurso.rangoMax)) {
     return respuestaMock(null, {
       error: new ApiError(
         `El consumo calculado (${cantidad.toFixed(2)} m³) está fuera del rango permitido (${recurso.rangoMin} a ${recurso.rangoMax} m³).`,
@@ -193,26 +185,39 @@ export async function registrarConsumoAgua(datos) {
     })
   }
 
+  // Como el backend: un solo registro de agua por área y periodo
+  const mes = periodo.fechaInicio.slice(0, 7) // los registros de prueba usan "AAAA-MM"
+  if (registrosMock.some((r) => r.tipo === 'agua' && r.periodo === mes && r.area === area.nombre)) {
+    const mensaje = `Ya existe un registro de agua de «${area.nombre}» en este periodo. Corrígelo desde Mis registros.`
+    return respuestaMock(null, { error: new ApiError(mensaje, 409) })
+  }
+
+  const factorVigente = FACTORES_MOCK.find((f) => f.recursoId === recurso.id && f.esVigente)
+  const cantidadRedondeada = Number(cantidad.toFixed(2))
+  const usuario = leerSesion()?.usuario
+  const id = Math.max(0, ...registrosMock.map((r) => r.id)) + 1
   const nuevoRegistro = {
-    id: Date.now(),
-    folio: null,
+    id,
+    folio: `AGU-${String(id).padStart(6, '0')}`,
     tipo: 'agua',
-    periodo: periodo.fechaInicio.slice(0, 7),
+    tipoIngreso: metodo === 'PROXY' ? 'ESTIMACION_PROXY' : 'LECTURA_DIRECTA',
+    periodo: mes,
     periodoAbierto: true,
     area: area.nombre,
-    cantidad: Number(cantidad.toFixed(2)),
-    kgCO2e: null,
+    cantidad: cantidadRedondeada,
+    kgCO2e: factorVigente
+      ? Math.round(calcularEmisiones(cantidadRedondeada, factorVigente.valor) * 10_000) / 10_000
+      : null,
     validacion: 'valido',
-    capturistaId: datos.capturistaId ?? null,
-    capturista: datos.capturista ?? 'Usuario de prueba',
+    capturistaId: usuario?.id,
+    capturista: abreviarNombre(usuario?.nombre),
     evidenciaUrl: null,
-    metodo,
     unidad: recurso.unidadMedida,
     variablesActividadProxy,
     observaciones: datos.observaciones ?? '',
   }
 
-  registrosMock.unshift(nuevoRegistro)
+  registrosMock = [nuevoRegistro, ...registrosMock]
 
   return respuestaMock(nuevoRegistro)
 }
