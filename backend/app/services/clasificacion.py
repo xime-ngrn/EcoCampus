@@ -23,11 +23,19 @@ def normalizar(texto):
     return "_".join(sin_acentos.upper().split())
 
 
+# Nombres exactos de los recursos de consumo del catálogo oficial (seed.py y services/catalogos.RUBROS).
+# Van primero porque el PAPEL trae categoría circular («APROVECHABLE», su destino al desecharse) y
+# aun así se captura como consumo (RF9), no como residuo.
+_CONSUMO_POR_NOMBRE = {"AGUA": "agua", "ELECTRICIDAD": "electricidad", "PAPEL": "papel"}
+
+
 def rubro_de_recurso(nombre, categoria_circular=None):
     """Rubro del dashboard ('agua', 'electricidad', 'papel', 'residuos') para un recurso del catálogo."""
+    n = normalizar(nombre)
+    if n in _CONSUMO_POR_NOMBRE:
+        return _CONSUMO_POR_NOMBRE[n]
     if categoria_circular:
         return "residuos"
-    n = normalizar(nombre)
     if "AGUA" in n:
         return "agua"
     if "ELECTRIC" in n or "ENERGIA" in n:

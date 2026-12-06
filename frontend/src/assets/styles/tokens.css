@@ -67,6 +67,15 @@
   --shadow-lg: 0 16px 40px rgb(16 41 27 / 0.2);
   --focus-ring: 0 0 0 3px rgb(15 122 62 / 0.25);
 
+  /* Gráficas (RF14, RF15, RF16). Orden categórico fijo, validado para daltonismo; los tonos
+     claros quedan bajo 3:1 sobre blanco, por eso cada gráfica lleva leyenda y vista de tabla. */
+  --serie-1: #257de0; /* medido · huella · primer periodo */
+  --serie-2: #f47230; /* estimado · segundo periodo */
+  --serie-3: #00b894;
+  --serie-4: #f2a600;
+  --grafica-grid: #e7e7e7;
+  --grafica-eje: #c2c2c2;
+
   /* Layout */
   --sidebar-width: 248px;
   --control-height: 40px;

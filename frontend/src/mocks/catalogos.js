@@ -22,3 +22,17 @@ export const CATALOGO_ELECTRICIDAD_MOCK = {
     vigenteDesde: '2026-03-01',
   },
 }
+
+/** Misma forma que responde GET /api/catalogos/papel */
+export const CATALOGO_PAPEL_MOCK = {
+  areas: AREAS_MOCK,
+  rangoKg: { min: 1, max: 2000 },
+  factor: {
+    id: 3,
+    valor: 0.919,
+    unidad: 'kg CO2e/kg',
+    fuente: 'GHG Protocol Scope 3 - Papel bond virgen',
+    vigenteDesde: '2026-01-01',
+  },
+  kgPorResma: 2.26,
+}
