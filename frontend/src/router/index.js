@@ -7,9 +7,7 @@ import { appRoutes } from './routes'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    // ---- Públicas (sin sesión) ----
     {
-      // ✅ EJEMPLO 1: pantalla terminada
       path: '/login',
       name: 'login',
       component: () => import('@/views/auth/LoginView.vue'),
@@ -22,7 +20,6 @@ const router = createRouter({
       meta: { title: 'Recuperar acceso', public: true },
     },
 
-    // ---- Privadas: todas comparten el layout con menú lateral ----
     {
       path: '/',
       component: AppLayout,
@@ -39,7 +36,6 @@ const router = createRouter({
   ],
 })
 
-// Protege las rutas: sin sesión → login; sin permiso para el rol → panel
 router.beforeEach((to) => {
   const auth = useAuthStore()
 

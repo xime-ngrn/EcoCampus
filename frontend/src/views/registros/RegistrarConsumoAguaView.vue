@@ -3,6 +3,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { CircleCheck, CircleExclamationPoint, Droplets } from '@lucide/vue'
 
+import TiposConsumoNav from '@/components/captura/TiposConsumoNav.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import {
   listarAreas,
@@ -146,6 +147,8 @@ onMounted(cargarCatalogos)
       titulo="Registrar consumo de agua"
       subtitulo="Captura el consumo de agua de un área escolar mediante lectura directa o cálculo proxy."
     />
+
+    <TiposConsumoNav />
 
     <section v-if="cargando" class="card card-body estado">
       Cargando información...
