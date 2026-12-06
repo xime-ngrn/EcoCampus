@@ -13,6 +13,7 @@ import {
   ChartColumn,
   Cloud,
   Download,
+  History,
   LayoutGrid,
   Lightbulb,
   List,
@@ -38,11 +39,11 @@ export const appRoutes = [
     meta: { title: 'Panel general', icon: LayoutGrid, roles: TODOS_LOS_ROLES },
   },
   {
-    path: 'registrar-consumo',
-    name: 'registrar-consumo',
-    component: EnConstruccion,
-    meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
-  },
+  path: 'registrar-consumo',
+  name: 'registrar-consumo',
+  component: () => import('@/views/registros/RegistrarConsumoAguaView.vue'),
+  meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
+},
   {
     path: 'registrar-residuos',
     name: 'registrar-residuos',
@@ -61,6 +62,12 @@ export const appRoutes = [
     name: 'registros',
     component: () => import('@/views/registros/ConsultarRegistrosView.vue'),
     meta: { title: 'Consultar registros', icon: List, roles: [ADMIN] },
+  },
+  {
+    path: 'historial',
+    name: 'historial',
+    component: () => import('@/views/historial/HistorialRegistrosView.vue'),
+    meta: { title: 'Historial de registros', icon: History, roles: [ADMIN, CAPTURISTA] },
   },
   {
     path: 'huella',
@@ -83,20 +90,30 @@ export const appRoutes = [
   {
     path: 'usuarios',
     name: 'usuarios',
-    component: EnConstruccion,
+    component: () => import('@/views/usuarios/UsuariosView.vue'),
     meta: { title: 'Usuarios y roles', icon: Users, roles: [ADMIN] },
   },
   {
     path: 'periodos',
     name: 'periodos',
-    component: EnConstruccion,
+    component: () => import('@/views/periodos/PeriodosView.vue'),
     meta: { title: 'Periodos de registro', icon: Calendar, roles: [ADMIN] },
   },
   {
     path: 'factores',
     name: 'factores',
-    component: EnConstruccion,
+    component: () => import('@/views/factores/FactoresView.vue'),
     meta: { title: 'Factores de emisión', icon: SlidersVertical, roles: [ADMIN] },
+  },
+  {
+    path: 'historial-factores',
+    name: 'historial-factores',
+    component: () => import('@/views/factores/HistorialFactoresView.vue'),
+    meta: {
+      title: 'Historial de factores',
+      icon: List,
+      roles: [ADMIN],
+    },
   },
   {
     path: 'reportes',
