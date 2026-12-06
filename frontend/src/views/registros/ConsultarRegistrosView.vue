@@ -18,7 +18,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { PERIODICIDADES, TIPOS_REGISTRO, VALIDACIONES } from '@/constants/registros'
 import { ROLES } from '@/constants/roles'
-import { eliminarRegistro, listarRegistros } from '@/services/registrosService'
+import { actualizarRegistro, eliminarRegistro, listarRegistros } from '@/services/registrosService'
 import { listarUsuarios } from '@/services/usuariosService'
 import { formatearMesCorto, formatearMesLargo, formatearNumero, mesRelativo } from '@/utils/format'
 
@@ -115,8 +115,57 @@ async function confirmarEliminacion() {
 }
 
 // TODO(equipo): abrir el formulario de edición (puede reutilizar la vista de captura)
+
+// ---------- Edición de registros (RF13) ----------
+const dialogoEditar = ref(false)
+const porEditar = ref(null)
+const editando = ref(false)
+const cantidadEdicion = ref('')
+
 function editar(registro) {
-  aviso.value = { tipo: 'info', texto: `La edición de ${registro.folio} aún no está implementada.` }
+  if (!registro.periodoAbierto) return
+
+  porEditar.value = registro
+  cantidadEdicion.value = String(registro.cantidad)
+  aviso.value = null
+  dialogoEditar.value = true
+}
+
+async function guardarEdicion() {
+  if (!porEditar.value || editando.value) return
+
+  const id = porEditar.value.id
+  const cantidad = Number(cantidadEdicion.value)
+
+  if (!Number.isFinite(cantidad) || cantidad <= 0) {
+    aviso.value = {
+      tipo: 'danger',
+      texto: 'Ingresa una cantidad válida mayor que cero.',
+    }
+    return
+  }
+
+  editando.value = true
+
+  try {
+    const actualizado = await actualizarRegistro(id, { cantidad })
+
+    registros.value = registros.value.map((registro) =>
+      registro.id === id ? actualizado : registro,
+    )
+
+    aviso.value = {
+      tipo: 'success',
+      texto: `Se actualizó correctamente el registro ${actualizado.folio}.`,
+    }
+
+    dialogoEditar.value = false
+    porEditar.value = null
+  } catch (e) {
+    aviso.value = { tipo: 'danger', texto: e.message }
+  } finally {
+    editando.value = false
+  }
 }
 
 // Atajo para no repetir TIPOS_REGISTRO[registro.tipo] en la tabla
@@ -340,6 +389,73 @@ const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
         {{ formatearMesLargo(porEliminar.periodo) }}). Esta acción no se puede deshacer.
       </template>
     </ConfirmDialog>
+
+    <!-- Formulario de edición RF13 -->
+    <div
+      v-if="dialogoEditar && porEditar"
+      class="modal-overlay"
+      role="presentation"
+      @click.self="dialogoEditar = false"
+    >
+      <section
+        class="modal-edicion"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-edicion"
+      >
+        <h2 id="titulo-edicion">Editar registro</h2>
+
+        <p class="text-muted">
+          Modifica la cantidad del registro
+          <strong>{{ porEditar.folio }}</strong
+          >.
+        </p>
+
+        <div class="field">
+          <label class="label" for="cantidad-edicion">
+            Cantidad ({{ tipoDe(porEditar).unidad }})
+          </label>
+
+          <input
+            id="cantidad-edicion"
+            v-model="cantidadEdicion"
+            class="input"
+            type="number"
+            min="0.01"
+            step="any"
+            required
+            :disabled="editando"
+            @keyup.enter="guardarEdicion"
+          />
+        </div>
+
+        <div class="detalle-registro">
+          <p><strong>Tipo:</strong> {{ tipoDe(porEditar).etiqueta }}</p>
+          <p><strong>Periodo:</strong> {{ formatearMesLargo(porEditar.periodo) }}</p>
+          <p><strong>Área:</strong> {{ porEditar.area }}</p>
+        </div>
+
+        <div class="modal-acciones">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="editando"
+            @click="dialogoEditar = false"
+          >
+            Cancelar
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="editando || !cantidadEdicion || Number(cantidadEdicion) <= 0"
+            @click="guardarEdicion"
+          >
+            {{ editando ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -392,5 +508,49 @@ const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-8) var(--space-5);
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.modal-edicion {
+  width: 100%;
+  max-width: 460px;
+  padding: 24px;
+  background: var(--surface, #fff);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 20%);
+}
+
+.modal-edicion h2 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+
+.detalle-registro {
+  margin-top: 18px;
+  padding: 12px;
+  background: var(--surface-secondary, #f5f7f5);
+  border-radius: 8px;
+}
+
+.detalle-registro p {
+  margin: 4px 0;
+}
+
+.modal-acciones {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
 }
 </style>

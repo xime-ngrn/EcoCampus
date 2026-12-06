@@ -1,10 +1,14 @@
+"""Servicio de registro ambiental (RF7): consumo de agua por lectura directa o estimación proxy.
 
-"""Servicio de registro ambiental (RF7)."""
+Guarda lo mismo que la captura eléctrica (RF8): folio AGU-000123, la huella de carbono (la calcula
+el listener de RF14 en services/huella.py) y el tipo de ingreso común LECTURA_DIRECTA /
+ESTIMACION_PROXY, que el historial (RF22) y la exportación (RF21) distinguen como medido o estimado.
+"""
 
 import json
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.extensions import db
 from app.models import (
@@ -12,9 +16,12 @@ from app.models import (
     CatRecursoResiduo,
     RegistroAmbiental,
 )
-from app.services import factores_service, periodos
+from app.services import catalogos, factores_service, periodos
 from app.services.bitacora import registrar_bitacora
 from app.services.errores import ReglaNegocioError
+
+# Método del formulario → tipo_ingreso guardado (el mismo que usa la captura eléctrica)
+TIPOS_INGRESO = {"LECTURA_DIRECTA": "LECTURA_DIRECTA", "PROXY": "ESTIMACION_PROXY"}
 
 
 def listar_recursos():
@@ -24,17 +31,7 @@ def listar_recursos():
 
 def listar_areas():
     """Obtiene las áreas del edificio para el formulario de captura."""
-    consulta = select(AreaEdificio).order_by(AreaEdificio.nombre_area)
-    areas = db.session.scalars(consulta).all()
-
-    return [
-        {
-            "id": area.id_area,
-            "nombre": area.nombre_area,
-            "tipoEspacio": area.tipo_espacio,
-        }
-        for area in areas
-    ]
+    return catalogos.listar_areas()
 
 
 def listar_periodos_abiertos():
@@ -113,7 +110,9 @@ def calcular_consumo_agua(periodo_id, id_recurso, metodo, datos):
         )
 
     parametros = factor.get("parametrosProxy") or {}
-    metodo = metodo.upper()
+    metodo = str(metodo or "").strip().upper()
+    if metodo == "ESTIMACION_PROXY":
+        metodo = "PROXY"
 
     if metodo == "LECTURA_DIRECTA":
         inicial = _convertir_decimal(
@@ -199,12 +198,31 @@ def calcular_consumo_agua(periodo_id, id_recurso, metodo, datos):
     return {
         "cantidad": float(cantidad.quantize(Decimal("0.01"))),
         "unidad": recurso.unidad_medida,
-        "tipoIngreso": metodo,
+        "tipoIngreso": TIPOS_INGRESO[metodo],
         "variablesActividadProxy": json.dumps(
             variables, ensure_ascii=False
         ),
         "factor": factor
     }
+
+
+def _exigir_sin_duplicado(periodo_id, id_recurso, area):
+    """Un solo registro vigente de agua por área y periodo (como en RF8); se corrige, no se repite."""
+    existente = db.session.execute(
+        select(RegistroAmbiental.id_registro, RegistroAmbiental.folio).where(
+            RegistroAmbiental.id_periodo == periodo_id,
+            RegistroAmbiental.id_recurso == id_recurso,
+            RegistroAmbiental.id_area == area.id_area,
+            func.upper(RegistroAmbiental.estado_registro) == "VIGENTE",
+        )
+    ).first()
+    if existente is not None:
+        referencia = existente.folio or f"registro {existente.id_registro}"
+        raise ReglaNegocioError(
+            f"Ya existe un registro de agua de «{area.nombre_area}» en este periodo "
+            f"({referencia}). Corrígelo desde Mis registros.",
+            409,
+        )
 
 
 def registrar_consumo_agua(datos, id_usuario):
@@ -249,15 +267,17 @@ def registrar_consumo_agua(datos, id_usuario):
             datos.get("metodo", ""),
             datos
         )
+        _exigir_sin_duplicado(periodo_id, id_recurso, area)
+
+        cantidad = Decimal(str(resultado["cantidad"]))
 
         registro = RegistroAmbiental(
-            folio=None,
             id_periodo=periodo_id,
             id_recurso=id_recurso,
             id_area=id_area,
             id_usuario_capturista=id_usuario,
             tipo_ingreso=resultado["tipoIngreso"],
-            cantidad=Decimal(str(resultado["cantidad"])),
+            cantidad=cantidad,
             unidad_capturada=resultado["unidad"],
             variables_actividad_proxy=resultado["variablesActividadProxy"],
             estado_registro="VIGENTE",
@@ -266,9 +286,13 @@ def registrar_consumo_agua(datos, id_usuario):
 
         db.session.add(registro)
         db.session.flush()
+        registro.folio = f"{catalogos.prefijo_folio('agua')}-{registro.id_registro:06d}"
+        # La huella la calcula el listener de RF14 (services/huella.py) al guardar el registro
+        emision = registro.huella.emision_kg_co2e
 
         nuevo = {
             "id": registro.id_registro,
+            "folio": registro.folio,
             "periodoId": registro.id_periodo,
             "recursoId": registro.id_recurso,
             "areaId": registro.id_area,
@@ -281,6 +305,7 @@ def registrar_consumo_agua(datos, id_usuario):
             ),
             "estado": registro.estado_registro,
             "observaciones": registro.observaciones,
+            "kgCO2e": float(emision),
         }
 
         registrar_bitacora(

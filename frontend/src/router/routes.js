@@ -39,11 +39,31 @@ export const appRoutes = [
     meta: { title: 'Panel general', icon: LayoutGrid, roles: TODOS_LOS_ROLES },
   },
   {
-  path: 'registrar-consumo',
-  name: 'registrar-consumo',
-  component: () => import('@/views/registros/RegistrarConsumoAguaView.vue'),
-  meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
-},
+    path: 'registrar-consumo',
+    name: 'registrar-consumo',
+    redirect: { name: 'consumo-electricidad' },
+    meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
+    children: [
+      {
+        path: 'electricidad',
+        name: 'consumo-electricidad',
+        component: () => import('@/views/captura/RegistrarElectricidadView.vue'),
+        meta: { title: 'Registrar consumo eléctrico' },
+      },
+      {
+        path: 'agua',
+        name: 'consumo-agua',
+        component: () => import('@/views/registros/RegistrarConsumoAguaView.vue'),
+        meta: { title: 'Registrar consumo de agua' },
+      },
+      {
+        path: 'papel',
+        name: 'consumo-papel',
+        component: EnConstruccion,
+        meta: { title: 'Registrar consumo de papel' },
+      },
+    ],
+  },
   {
     path: 'registrar-residuos',
     name: 'registrar-residuos',
@@ -57,7 +77,6 @@ export const appRoutes = [
     meta: { title: 'Mis registros', icon: List, roles: [CAPTURISTA] },
   },
   {
-    // ✅ EJEMPLO 2: pantalla terminada
     path: 'registros',
     name: 'registros',
     component: () => import('@/views/registros/ConsultarRegistrosView.vue'),
@@ -84,7 +103,7 @@ export const appRoutes = [
   {
     path: 'metas',
     name: 'metas',
-    component: EnConstruccion,
+    component: () => import('@/views/metas/MetasView.vue'),
     meta: { title: 'Metas de reducción', icon: Target, roles: [DIRECTIVO] },
   },
   {
@@ -118,7 +137,7 @@ export const appRoutes = [
   {
     path: 'reportes',
     name: 'reportes',
-    component: EnConstruccion,
+    component: () => import('@/views/reportes/ReportesView.vue'),
     meta: { title: 'Reportes y exportación', icon: Download, roles: [ADMIN, DIRECTIVO] },
   },
   {

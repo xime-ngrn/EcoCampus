@@ -10,6 +10,29 @@ export function formatearNumero(valor, decimales = 0) {
   }).format(valor)
 }
 
+/** Muestra decimales solo si hacen falta: 252 → "252" · 1234.56 → "1,234.6" */
+export function formatearCantidad(valor, maxDecimales = 1) {
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: maxDecimales }).format(valor)
+}
+
+/** 8178892 → "7.8 MB" · 350000 → "342 KB" · 200 → "1 KB" */
+export function formatearTamanoArchivo(bytes) {
+  const MB = 1024 * 1024
+  if (bytes < MB) return `${formatearCantidad(Math.max(1, bytes / 1024), 0)} KB`
+  return `${formatearCantidad(bytes / MB, 1)} MB`
+}
+
+/** "octubre de 2026" → "Octubre de 2026" */
+export function capitalizar(texto = '') {
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
+/** "Luis Ramírez Ortega" → "L. Ramírez" (como aparece en las tablas) */
+export function abreviarNombre(nombre = '') {
+  const [primero, apellido] = nombre.split(/\s+/).filter((p) => p && !p.endsWith('.'))
+  return apellido ? `${primero[0]}. ${apellido}` : (primero ?? '')
+}
+
 /** "2026-10" → "Oct 2026" */
 export function formatearMesCorto(anioMes) {
   const texto = new Intl.DateTimeFormat(LOCALE, { month: 'short', year: 'numeric' })

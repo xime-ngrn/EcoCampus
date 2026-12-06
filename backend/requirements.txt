@@ -8,6 +8,9 @@ Flask-SQLAlchemy>=3.1
 Flask-Migrate>=4.1
 python-dotenv>=1.1
 
+# Módulo 6: generación del reporte PDF (RF20)
+reportlab>=4.2
+
 # Producción (Railway): servidor WSGI y driver de PostgreSQL
 gunicorn>=23.0
 psycopg[binary]>=3.2
@@ -17,4 +20,7 @@ pytest>=8.4
 
 bcrypt>=4.0
 PyJWT>=2.8
+
+# Exportación a Excel (RF21)
+openpyxl>=3.1
 

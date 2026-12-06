@@ -12,6 +12,13 @@ def create_app(config_class=Config):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_class)
 
+    if app.config.get("EVIDENCIAS_SIN_VOLUMEN"):
+        app.logger.warning(
+            "Las evidencias (RF11) se guardan en %s, dentro del contenedor, y se borran en cada "
+            "deploy. Conecta un volumen al servicio en Railway para conservarlas.",
+            app.config["EVIDENCIAS_DIR"],
+        )
+
     # Extensiones
     db.init_app(app)
     migrate.init_app(app, db)
@@ -20,11 +27,18 @@ def create_app(config_class=Config):
     # Importa los modelos para que Flask-Migrate los detecte
     from . import models  # noqa: F401
 
+    # RF14: listener que calcula la huella de cada registro al guardarlo, modificarlo o borrarlo
+    from .services import huella  # noqa: F401
+
     # Rutas
     from .routes import register_blueprints
 
     register_blueprints(app)
     register_frontend(app)
+
+    from .cli import register_cli
+
+    register_cli(app)
 
     return app
 
