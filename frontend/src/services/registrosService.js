@@ -269,6 +269,62 @@ export async function eliminarRegistro(id) {
   return api.delete(`/registros/${id}`)
 }
 
+
+/**
+ * RF13 · Actualiza la cantidad de un registro.
+ * Por ahora funciona únicamente con datos simulados.
+ */
+export async function actualizarRegistro(id, datos) {
+  if (!USE_MOCKS) {
+    return respuestaMock(null, {
+      error: new ApiError(
+        'La edición con el backend todavía no está disponible.',
+        501,
+      ),
+    })
+  }
+
+  const registro = registrosMock.find((r) => r.id === Number(id))
+
+  if (!registro) {
+    return respuestaMock(null, {
+      error: new ApiError('El registro no existe.', 404),
+    })
+  }
+
+  if (!registro.periodoAbierto) {
+    return respuestaMock(null, {
+      error: new ApiError('El periodo ya está cerrado.', 409),
+    })
+  }
+
+  const cantidad = Number(datos.cantidad)
+
+  if (!Number.isFinite(cantidad) || cantidad <= 0) {
+    return respuestaMock(null, {
+      error: new ApiError('La cantidad debe ser un número mayor que cero.', 422),
+    })
+  }
+
+  // Conserva la relación entre consumo y emisiones del registro de prueba.
+  const kgCO2e =
+    registro.cantidad > 0 && Number.isFinite(registro.kgCO2e)
+      ? Math.round((registro.kgCO2e * cantidad / registro.cantidad) * 10000) / 10000
+      : registro.kgCO2e
+
+  const actualizado = {
+    ...registro,
+    cantidad,
+    kgCO2e,
+  }
+
+  registrosMock = registrosMock.map((r) =>
+    r.id === Number(id) ? actualizado : r,
+  )
+
+  return respuestaMock(actualizado)
+}
+
 /**
  * RF8 · Registra el consumo eléctrico de un periodo. Solo Capturista.
  *
