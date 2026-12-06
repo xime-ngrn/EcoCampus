@@ -1,15 +1,16 @@
 <script setup>
 /**
- * Metas de reducción (RF17) · Directivo.
+ * Metas de reducción (RF17) y su seguimiento (RF18) · Directivo.
  * Define metas por rubro y área; el sistema calcula el valor objetivo con el consumo del
- * periodo base. El avance y el semáforo (RF18) se actualizarán cuando exista ese cálculo.
+ * periodo base. RF18: el backend recalcula el avance con el consumo del periodo objetivo
+ *   Avance = (base − actual) / (base − objetivo) × 100 · verde ≥ 100 %, amarillo 50–99 %, rojo < 50 %
  */
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { CircleExclamationPoint, Plus } from '@lucide/vue'
 
 import MetaFormDialog from '@/components/metas/MetaFormDialog.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
-import { ESTADOS_META, SEMAFOROS } from '@/constants/metas'
+import { ESTADOS_META, SEMAFOROS, SIN_DATOS } from '@/constants/metas'
 import { TIPOS_REGISTRO } from '@/constants/registros'
 import { listarAreas } from '@/services/catalogosService'
 import { listarMetas } from '@/services/metasService'
@@ -59,7 +60,21 @@ watch(filtroEstado, () => {
   cargar()
 })
 
-// ---------- 2. Nueva meta ----------
+// ---------- 2. Seguimiento (RF18) ----------
+// Cuántas metas hay en cada color del semáforo (y cuántas sin registros en su periodo objetivo)
+const resumen = computed(() => {
+  const conteo = { verde: 0, amarillo: 0, rojo: 0, sinDatos: 0 }
+  for (const meta of metas.value) {
+    if (meta.sinDatos) conteo.sinDatos++
+    else if (meta.semaforo in conteo) conteo[meta.semaforo]++
+  }
+  return conteo
+})
+
+/** Ancho de la barra de avance: de 0 a 100 % (un avance negativo o mayor a 100 se recorta). */
+const anchoBarra = (avance) => `${Math.min(100, Math.max(0, avance))}%`
+
+// ---------- 3. Nueva meta ----------
 const formularioAbierto = ref(false)
 
 function alGuardar(meta) {
@@ -75,7 +90,7 @@ function alGuardar(meta) {
   <div class="page">
     <PageHeader
       titulo="Metas de reducción"
-      subtitulo="Fija un porcentaje de reducción por rubro y área. El valor objetivo se calcula con el consumo del periodo base."
+      subtitulo="Fija un porcentaje de reducción por rubro y área, y sigue su avance con el consumo del periodo objetivo."
     >
       <template #acciones>
         <button type="button" class="btn btn-primary" @click="formularioAbierto = true">
@@ -110,6 +125,18 @@ function alGuardar(meta) {
 
     <div v-if="aviso" class="alert alert-success" role="status">{{ aviso }}</div>
 
+    <!-- RF18: resumen del semáforo -->
+    <section v-if="metas.length" class="card card-body resumen" aria-label="Resumen del semáforo">
+      <p v-for="(semaforo, clave) in SEMAFOROS" :key="clave" class="resumen-item">
+        <span class="punto" :style="{ background: semaforo.color }" aria-hidden="true" />
+        {{ semaforo.etiqueta }}: <strong>{{ resumen[clave] }}</strong>
+      </p>
+      <p v-if="resumen.sinDatos" class="resumen-item">
+        <span class="punto" aria-hidden="true" />
+        {{ SIN_DATOS.etiqueta }}: <strong>{{ resumen.sinDatos }}</strong>
+      </p>
+    </section>
+
     <section class="card" aria-label="Metas">
       <div v-if="error" class="estado">
         <div class="alert alert-danger" role="alert">
@@ -137,7 +164,8 @@ function alGuardar(meta) {
               <th scope="col">Base → objetivo</th>
               <th scope="col" class="num">Valor base</th>
               <th scope="col" class="num">Valor objetivo</th>
-              <th scope="col" class="num">Avance</th>
+              <th scope="col" class="num">Consumo actual</th>
+              <th scope="col">Avance</th>
               <th scope="col">Estado</th>
             </tr>
           </thead>
@@ -152,9 +180,39 @@ function alGuardar(meta) {
                 {{ formatearCantidad(meta.valorObjetivo, 2) }} {{ meta.unidad }}
               </td>
               <td class="num">
-                <span :class="SEMAFOROS[meta.semaforo]?.clase" :title="`Semáforo ${meta.semaforo}`">
-                  {{ formatearNumero(meta.porcentajeAvance) }} %
-                </span>
+                <template v-if="meta.sinDatos">—</template>
+                <template v-else>
+                  {{ formatearCantidad(meta.valorActual, 2) }} {{ meta.unidad }}
+                </template>
+              </td>
+              <td class="col-avance">
+                <span v-if="meta.sinDatos" :class="SIN_DATOS.clase">{{ SIN_DATOS.etiqueta }}</span>
+                <template v-else>
+                  <div class="avance">
+                    <span
+                      :class="SEMAFOROS[meta.semaforo]?.clase"
+                      :title="`Semáforo ${SEMAFOROS[meta.semaforo]?.etiqueta.toLowerCase()}`"
+                    >
+                      {{ formatearNumero(meta.porcentajeAvance, 1) }} %
+                    </span>
+                    <span v-if="meta.periodoObjetivoAbierto" class="parcial">parcial</span>
+                  </div>
+                  <div
+                    class="barra"
+                    role="progressbar"
+                    :aria-valuenow="meta.porcentajeAvance"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    :aria-label="`Avance de la meta: ${formatearNumero(meta.porcentajeAvance, 1)} %`"
+                  >
+                    <span
+                      :style="{
+                        width: anchoBarra(meta.porcentajeAvance),
+                        background: SEMAFOROS[meta.semaforo]?.color,
+                      }"
+                    />
+                  </div>
+                </template>
               </td>
               <td>
                 <span :class="ESTADOS_META[meta.estado]?.clase">
@@ -165,6 +223,12 @@ function alGuardar(meta) {
           </tbody>
         </table>
       </div>
+
+      <p v-if="metas.length" class="nota">
+        Avance = (base − actual) / (base − objetivo) × 100. Verde: 100 % o más · amarillo: 50 a 99 %
+        · rojo: menos de 50 %. «Parcial»: el periodo objetivo sigue abierto y el avance cambia con
+        cada registro.
+      </p>
     </section>
 
     <MetaFormDialog
@@ -184,6 +248,61 @@ function alGuardar(meta) {
 .objetivo {
   font-weight: 600;
   color: var(--color-primary-dark);
+}
+
+.resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.resumen-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.punto {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-text-subtle);
+}
+
+.col-avance {
+  min-width: 150px;
+}
+
+.avance {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.parcial {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.barra {
+  height: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-neutral-bg);
+}
+
+.barra span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.nota {
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .table-wrapper.is-loading {
