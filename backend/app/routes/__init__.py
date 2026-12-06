@@ -8,7 +8,7 @@ from .health import bp as health_bp
 from .historial import bp as historial_bp
 from .periodos import bp as periodos_bp
 from .usuarios import bp as usuarios_bp
-
+from .registros import bp as registros_bp
 
 def register_blueprints(app):
     app.register_blueprint(health_bp, url_prefix="/api")
@@ -18,6 +18,7 @@ def register_blueprints(app):
     app.register_blueprint(periodos_bp, url_prefix="/api/periodos")  # RF5
     app.register_blueprint(historial_bp, url_prefix="/api/historial")  # RF22
     app.register_blueprint(factores_bp, url_prefix="/api/factores")  # RF6
+    app.register_blueprint(registros_bp, url_prefix="/api/registros")  # RF7
 
     # Los servicios lanzan ReglaNegocioError; aquí se convierte en {"mensaje": ...} con su HTTP
     @app.errorhandler(ReglaNegocioError)
