@@ -12,6 +12,13 @@ def create_app(config_class=Config):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_class)
 
+    if app.config.get("EVIDENCIAS_SIN_VOLUMEN"):
+        app.logger.warning(
+            "Las evidencias (RF11) se guardan en %s, dentro del contenedor, y se borran en cada "
+            "deploy. Conecta un volumen al servicio en Railway para conservarlas.",
+            app.config["EVIDENCIAS_DIR"],
+        )
+
     # Extensiones
     db.init_app(app)
     migrate.init_app(app, db)

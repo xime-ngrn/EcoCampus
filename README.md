@@ -266,13 +266,18 @@ hace falta CORS. La base de datos es un servicio PostgreSQL de Railway.
 
 | Variable | Valor |
 | --- | --- |
-| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (referencia al servicio de PostgreSQL) |
-| `SECRET_KEY` | Cadena aleatoria: `python -c "import secrets; print(secrets.token_hex(32))"` |
-| `VITE_USE_MOCKS` | `true` mientras el backend no tenga los endpoints; `false` cuando ya los tenga |
-| `FRONTEND_URL` | URL pública del servicio (`https://…up.railway.app`); arma el enlace de recuperación de contraseña |
+| `DATABASE_URL` | **Obligatoria.** `${{Postgres.DATABASE_URL}}` (referencia al servicio de PostgreSQL) |
+| `SECRET_KEY` | **Obligatoria.** Cadena aleatoria: `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `PORT` | `8080`, el puerto al que apunta el dominio público (*Settings → Networking*). Si no se define, Gunicorn usa el 8080 |
+| `VITE_USE_MOCKS` | `false` en producción. Con `true` el frontend usa los datos de `src/mocks` y no llama al backend |
+| `FRONTEND_URL` | Opcional. URL del enlace de recuperación de contraseña; por defecto, el dominio público del servicio |
 | `RESEND_API_KEY` | Llave de [Resend](https://resend.com) (`re_…`) para el correo de recuperación (RF3). Railway no permite SMTP |
 | `RESEND_FROM` | Remitente. Sin dominio verificado: `EcoCampus <onboarding@resend.dev>` |
-| `EVIDENCIAS_DIR` | Carpeta de las evidencias (RF11) dentro de un **volumen** de Railway, p. ej. `/data/evidencias` con el volumen montado en `/data` |
+| `EVIDENCIAS_DIR` | Opcional. Con un **volumen** conectado al servicio, las evidencias (RF11) van a `<volumen>/evidencias` sin configurar nada |
+
+Si falta `DATABASE_URL` o `SECRET_KEY`, el deploy se detiene con un mensaje que dice cuál falta.
+Revisa en el *Raw Editor* que ningún nombre tenga espacios: ` PORT` no es lo mismo que `PORT`.
+Si el servicio arranca pero el dominio responde 502, el puerto de `PORT` no coincide con el del dominio.
 
 > **Resend en el plan gratuito** (100 correos/día): sin un dominio verificado solo entrega al correo
 > con el que se creó la cuenta de Resend; a cualquier otro destinatario responde 403 y el backend lo
@@ -296,13 +301,14 @@ El código siempre lee la variable `DATABASE_URL`; lo único que cambia es su va
 
 - Cada deploy corre `flask db upgrade` automáticamente si existe la carpeta `backend/migrations/`.
   Por eso **toda migración debe subirse a Git** junto con el cambio del modelo.
-- El disco del contenedor se borra en cada deploy. Las evidencias (RF11) se guardan en la carpeta
-  `EVIDENCIAS_DIR`, que en Railway debe estar dentro de un volumen (ver la tabla de variables).
-  En tu computadora, si no la defines, se usa `backend/instance/evidencias/` (ignorada por Git).
+- El disco del contenedor se borra en cada deploy. Las evidencias (RF11) deben quedar en un volumen
+  de Railway: con uno conectado al servicio se guardan en `<volumen>/evidencias`, y sin él el log
+  del deploy lo advierte. En tu computadora se usa `backend/instance/evidencias/` (ignorada por Git).
   Como la base es compartida, una evidencia subida desde tu computadora queda registrada, pero su
   archivo solo existe en tu máquina; al pedirlo desde otro lugar, la API responde 404.
 - Para probar la imagen en tu máquina: `docker build -t ecocampus .` y
-  `docker run --rm -p 8000:8000 -e PORT=8000 ecocampus` → http://localhost:8000
+  `docker run --rm -p 8080:8080 -e DATABASE_URL=postgresql://... ecocampus` → http://localhost:8080
+  (necesita una base PostgreSQL con el esquema; con SQLite la migración inicial falla).
 
 ---
 
