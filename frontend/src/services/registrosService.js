@@ -274,7 +274,6 @@ export async function eliminarRegistro(id) {
   return api.delete(`/registros/${id}`)
 }
 
-
 /**
  * RF13 · Actualiza la cantidad de un registro.
  * Por ahora funciona únicamente con datos simulados.
@@ -282,10 +281,7 @@ export async function eliminarRegistro(id) {
 export async function actualizarRegistro(id, datos) {
   if (!USE_MOCKS) {
     return respuestaMock(null, {
-      error: new ApiError(
-        'La edición con el backend todavía no está disponible.',
-        501,
-      ),
+      error: new ApiError('La edición con el backend todavía no está disponible.', 501),
     })
   }
 
@@ -314,7 +310,7 @@ export async function actualizarRegistro(id, datos) {
   // Conserva la relación entre consumo y emisiones del registro de prueba.
   const kgCO2e =
     registro.cantidad > 0 && Number.isFinite(registro.kgCO2e)
-      ? Math.round((registro.kgCO2e * cantidad / registro.cantidad) * 10000) / 10000
+      ? Math.round(((registro.kgCO2e * cantidad) / registro.cantidad) * 10000) / 10000
       : registro.kgCO2e
 
   const actualizado = {
@@ -323,9 +319,7 @@ export async function actualizarRegistro(id, datos) {
     kgCO2e,
   }
 
-  registrosMock = registrosMock.map((r) =>
-    r.id === Number(id) ? actualizado : r,
-  )
+  registrosMock = registrosMock.map((r) => (r.id === Number(id) ? actualizado : r))
 
   return respuestaMock(actualizado)
 }

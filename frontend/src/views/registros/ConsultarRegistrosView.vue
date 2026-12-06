@@ -18,11 +18,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { PERIODICIDADES, TIPOS_REGISTRO, VALIDACIONES } from '@/constants/registros'
 import { ROLES } from '@/constants/roles'
-import {
-  actualizarRegistro,
-  eliminarRegistro,
-  listarRegistros,
-} from '@/services/registrosService'
+import { actualizarRegistro, eliminarRegistro, listarRegistros } from '@/services/registrosService'
 import { listarUsuarios } from '@/services/usuariosService'
 import { formatearMesCorto, formatearMesLargo, formatearNumero, mesRelativo } from '@/utils/format'
 
@@ -171,7 +167,6 @@ async function guardarEdicion() {
     editando.value = false
   }
 }
-
 
 // Atajo para no repetir TIPOS_REGISTRO[registro.tipo] en la tabla
 const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
@@ -412,7 +407,8 @@ const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
 
         <p class="text-muted">
           Modifica la cantidad del registro
-          <strong>{{ porEditar.folio }}</strong>.
+          <strong>{{ porEditar.folio }}</strong
+          >.
         </p>
 
         <div class="field">
@@ -460,7 +456,6 @@ const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
         </div>
       </section>
     </div>
-
   </div>
 </template>
 
@@ -515,7 +510,6 @@ const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
   padding: var(--space-8) var(--space-5);
 }
 
-
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -559,5 +553,4 @@ const tipoDe = (registro) => TIPOS_REGISTRO[registro.tipo]
   gap: 10px;
   margin-top: 22px;
 }
-
 </style>
