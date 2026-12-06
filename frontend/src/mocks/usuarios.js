@@ -1,7 +1,3 @@
-/**
- * Usuarios de prueba (solo con VITE_USE_MOCKS=true).
- * Todos entran con la contraseña MOCK_PASSWORD.
- */
 import { ROLES } from '@/constants/roles'
 
 export const MOCK_PASSWORD = 'EcoCampus1'

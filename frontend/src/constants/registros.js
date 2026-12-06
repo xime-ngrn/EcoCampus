@@ -9,7 +9,6 @@ export const TIPOS_REGISTRO = Object.freeze({
   residuos: { etiqueta: 'Residuos', unidad: 'kg', decimales: 0 },
 })
 
-/** Resultado de la validación de rangos de un registro. */
 export const VALIDACIONES = Object.freeze({
   valido: { etiqueta: 'Válido', clase: 'text-success' },
   fuera_de_rango_justificado: {

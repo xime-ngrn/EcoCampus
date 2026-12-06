@@ -13,6 +13,7 @@ import {
   ChartColumn,
   Cloud,
   Download,
+  History,
   LayoutGrid,
   Lightbulb,
   List,
@@ -40,8 +41,28 @@ export const appRoutes = [
   {
     path: 'registrar-consumo',
     name: 'registrar-consumo',
-    component: EnConstruccion,
+    redirect: { name: 'consumo-electricidad' },
     meta: { title: 'Registrar consumo', icon: Zap, roles: [CAPTURISTA] },
+    children: [
+      {
+        path: 'electricidad',
+        name: 'consumo-electricidad',
+        component: () => import('@/views/captura/RegistrarElectricidadView.vue'),
+        meta: { title: 'Registrar consumo eléctrico' },
+      },
+      {
+        path: 'agua',
+        name: 'consumo-agua',
+        component: () => import('@/views/registros/RegistrarConsumoAguaView.vue'),
+        meta: { title: 'Registrar consumo de agua' },
+      },
+      {
+        path: 'papel',
+        name: 'consumo-papel',
+        component: EnConstruccion,
+        meta: { title: 'Registrar consumo de papel' },
+      },
+    ],
   },
   {
     path: 'registrar-residuos',
@@ -56,11 +77,16 @@ export const appRoutes = [
     meta: { title: 'Mis registros', icon: List, roles: [CAPTURISTA] },
   },
   {
-    // ✅ EJEMPLO 2: pantalla terminada
     path: 'registros',
     name: 'registros',
     component: () => import('@/views/registros/ConsultarRegistrosView.vue'),
     meta: { title: 'Consultar registros', icon: List, roles: [ADMIN] },
+  },
+  {
+    path: 'historial',
+    name: 'historial',
+    component: () => import('@/views/historial/HistorialRegistrosView.vue'),
+    meta: { title: 'Historial de registros', icon: History, roles: [ADMIN, CAPTURISTA] },
   },
   {
     path: 'huella',
@@ -77,31 +103,41 @@ export const appRoutes = [
   {
     path: 'metas',
     name: 'metas',
-    component: EnConstruccion,
+    component: () => import('@/views/metas/MetasView.vue'),
     meta: { title: 'Metas de reducción', icon: Target, roles: [DIRECTIVO] },
   },
   {
     path: 'usuarios',
     name: 'usuarios',
-    component: EnConstruccion,
+    component: () => import('@/views/usuarios/UsuariosView.vue'),
     meta: { title: 'Usuarios y roles', icon: Users, roles: [ADMIN] },
   },
   {
     path: 'periodos',
     name: 'periodos',
-    component: EnConstruccion,
+    component: () => import('@/views/periodos/PeriodosView.vue'),
     meta: { title: 'Periodos de registro', icon: Calendar, roles: [ADMIN] },
   },
   {
     path: 'factores',
     name: 'factores',
-    component: EnConstruccion,
+    component: () => import('@/views/factores/FactoresView.vue'),
     meta: { title: 'Factores de emisión', icon: SlidersVertical, roles: [ADMIN] },
+  },
+  {
+    path: 'historial-factores',
+    name: 'historial-factores',
+    component: () => import('@/views/factores/HistorialFactoresView.vue'),
+    meta: {
+      title: 'Historial de factores',
+      icon: List,
+      roles: [ADMIN],
+    },
   },
   {
     path: 'reportes',
     name: 'reportes',
-    component: EnConstruccion,
+    component: () => import('@/views/reportes/ReportesView.vue'),
     meta: { title: 'Reportes y exportación', icon: Download, roles: [ADMIN, DIRECTIVO] },
   },
   {

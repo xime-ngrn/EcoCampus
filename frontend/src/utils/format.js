@@ -10,6 +10,29 @@ export function formatearNumero(valor, decimales = 0) {
   }).format(valor)
 }
 
+/** Muestra decimales solo si hacen falta: 252 → "252" · 1234.56 → "1,234.6" */
+export function formatearCantidad(valor, maxDecimales = 1) {
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: maxDecimales }).format(valor)
+}
+
+/** 8178892 → "7.8 MB" · 350000 → "342 KB" · 200 → "1 KB" */
+export function formatearTamanoArchivo(bytes) {
+  const MB = 1024 * 1024
+  if (bytes < MB) return `${formatearCantidad(Math.max(1, bytes / 1024), 0)} KB`
+  return `${formatearCantidad(bytes / MB, 1)} MB`
+}
+
+/** "octubre de 2026" → "Octubre de 2026" */
+export function capitalizar(texto = '') {
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
+/** "Luis Ramírez Ortega" → "L. Ramírez" (como aparece en las tablas) */
+export function abreviarNombre(nombre = '') {
+  const [primero, apellido] = nombre.split(/\s+/).filter((p) => p && !p.endsWith('.'))
+  return apellido ? `${primero[0]}. ${apellido}` : (primero ?? '')
+}
+
 /** "2026-10" → "Oct 2026" */
 export function formatearMesCorto(anioMes) {
   const texto = new Intl.DateTimeFormat(LOCALE, { month: 'short', year: 'numeric' })
@@ -38,6 +61,23 @@ export function obtenerIniciales(nombre = '') {
     .slice(0, 2)
     .map((palabra) => palabra[0].toUpperCase())
     .join('')
+}
+
+/** "2026-08-31" → "31 ago 2026" (fecha sin hora; no cambia de día por la zona horaria) */
+export function formatearFecha(fechaIso) {
+  const [anio, mes, dia] = fechaIso.split('-').map(Number)
+  return new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: 'short', year: 'numeric' })
+    .format(new Date(anio, mes - 1, dia))
+    .replace(/\./g, '')
+}
+
+/** "2026-10-03T15:20:00" (UTC, como lo guarda el servidor) → fecha y hora en la zona del usuario */
+export function formatearFechaHora(fechaIsoUtc) {
+  if (!fechaIsoUtc) return '—'
+  const conZona = /(Z|[+-]\d{2}:?\d{2})$/.test(fechaIsoUtc) ? fechaIsoUtc : `${fechaIsoUtc}Z`
+  return new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(conZona),
+  )
 }
 
 // "2026-10" → Date del día 1 de ese mes (en hora local, para no brincar de mes por zona horaria)

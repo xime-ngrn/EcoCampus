@@ -26,10 +26,22 @@ export const useAuthStore = defineStore('auth', () => {
     guardarSesion(datos)
   }
 
-  function logout() {
+  /**
+   * Cierra la sesión (RF2). Primero revoca el token en el servidor y SIEMPRE limpia la sesión
+   * local, aunque el servidor no responda. Devuelve { confirmada }: false si no se pudo
+   * confirmar la revocación (el token seguiría válido hasta que expire).
+   */
+  async function logout() {
+    let confirmada = true
+    try {
+      await authService.logout() // debe ir antes de borrar el token: lo necesita para autenticarse
+    } catch (error) {
+      confirmada = error.status === 401 // 401 = el token ya no servía, nada que revocar
+    }
     token.value = null
     usuario.value = null
     borrarSesion()
+    return { confirmada }
   }
 
   return { token, usuario, isAuthenticated, rol, login, logout }
