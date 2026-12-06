@@ -7,8 +7,8 @@ Antes de guardar o corregir un registro, cada módulo de captura pasa la cantida
   2. Está dentro del rango del catálogo de RF6 (rango_min a rango_max del recurso). Si sale del
      rango, se guarda solo con observaciones que expliquen el motivo y queda marcada como
      «fuera_de_rango_justificado» (regla del equipo; la misma que ya usaba RF8).
-  3. No hay otro registro VIGENTE con el mismo recurso, periodo y área. Para cambiar uno ya
-     capturado se corrige (RF13), no se vuelve a capturar.
+  3. No hay otro registro VIGENTE con el mismo recurso, periodo y área (en residuos, RF10, también
+     con el mismo destino). Para cambiar uno ya capturado se corrige (RF13), no se vuelve a capturar.
 
 Dos formas de usarlo:
   - validar_registro(...) revisa todo y lanza ReglaNegocioError: 422 con el motivo en «mensaje» y
@@ -106,10 +106,17 @@ def revisar_rango(recurso, cantidad, observaciones=None, unidad=None) -> tuple[s
 
 
 # ------------------------------------------------------------------- duplicados
-def buscar_duplicado(id_periodo: int, id_recurso: int, id_area: int, excluir_id: int | None = None):
+def buscar_duplicado(
+    id_periodo: int,
+    id_recurso: int,
+    id_area: int,
+    excluir_id: int | None = None,
+    destino: str | None = None,
+):
     """El registro VIGENTE con el mismo recurso, periodo y área (fila con id_registro y folio), o None.
 
     excluir_id: el registro que se está corrigiendo (RF13), para que no choque consigo mismo.
+    destino: en residuos (RF10) una categoría puede ir a varios destinos; solo choca con el mismo.
     """
     consulta = select(RegistroAmbiental.id_registro, RegistroAmbiental.folio).where(
         RegistroAmbiental.id_periodo == id_periodo,
@@ -119,6 +126,8 @@ def buscar_duplicado(id_periodo: int, id_recurso: int, id_area: int, excluir_id:
     )
     if excluir_id is not None:
         consulta = consulta.where(RegistroAmbiental.id_registro != excluir_id)
+    if destino is not None:
+        consulta = consulta.where(RegistroAmbiental.destino_residuo == destino)
     return db.session.execute(consulta.limit(1)).first()
 
 
@@ -129,16 +138,21 @@ def exigir_sin_duplicado(
     *,
     nombre_periodo: str | None = None,
     excluir_id: int | None = None,
+    destino: str | None = None,
+    descripcion: str | None = None,
 ) -> None:
-    """Lanza 409 si ya hay un registro vigente del mismo recurso en esa área y periodo."""
-    existente = buscar_duplicado(id_periodo, recurso.id_recurso, area.id_area, excluir_id)
+    """Lanza 409 si ya hay un registro vigente del mismo recurso en esa área y periodo.
+
+    descripcion: qué se duplicó, para el mensaje (por omisión, el rubro: «agua», «electricidad»).
+    """
+    existente = buscar_duplicado(id_periodo, recurso.id_recurso, area.id_area, excluir_id, destino)
     if existente is None:
         return
-    rubro = rubro_de_recurso(recurso.nombre, recurso.categoria_circular)
+    que = descripcion or rubro_de_recurso(recurso.nombre, recurso.categoria_circular)
     donde = f"en «{nombre_periodo}»" if nombre_periodo else "en este periodo"
     referencia = f"folio {existente.folio}" if existente.folio else f"registro {existente.id_registro}"
     raise ReglaNegocioError(
-        f"Ya existe un registro de {rubro} de «{area.nombre_area}» {donde} ({referencia}). "
+        f"Ya existe un registro de {que} de «{area.nombre_area}» {donde} ({referencia}). "
         "Corrígelo desde Mis registros.",
         409,
     )

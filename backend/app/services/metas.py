@@ -19,7 +19,7 @@ from ..extensions import db
 from ..models import AreaEdificio, CatRecursoResiduo, MetaReduccion, RegistroAmbiental, Usuario
 from ..models.periodo import Periodo
 from .bitacora import registrar_bitacora
-from .catalogos import RUBROS, obtener_recurso, rubro_de
+from .catalogos import RUBROS, ids_del_rubro, obtener_recurso, rubro_de
 from .errores import ReglaNegocioError
 
 ESTADOS_META = ("activa", "cumplida", "cancelada")
@@ -96,9 +96,11 @@ def _validar(datos: dict) -> dict:
 
 
 def consumo_del_periodo(recurso: CatRecursoResiduo, periodo_id: int, area_id: int | None) -> Decimal:
-    """Σ cantidad de los registros vigentes del recurso en el periodo (y área, si se indica)."""
+    """Σ cantidad de los registros vigentes del rubro del recurso en el periodo (y área, si se
+    indica). En residuos suma todas las categorías de RF10, no solo el recurso genérico."""
+    ids = ids_del_rubro(rubro_de(recurso)) or [recurso.id_recurso]
     consulta = select(func.coalesce(func.sum(RegistroAmbiental.cantidad), 0)).where(
-        RegistroAmbiental.id_recurso == recurso.id_recurso,
+        RegistroAmbiental.id_recurso.in_(ids),
         RegistroAmbiental.id_periodo == periodo_id,
         func.upper(RegistroAmbiental.estado_registro) == "VIGENTE",
     )

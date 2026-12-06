@@ -24,9 +24,11 @@ def normalizar(texto):
 
 
 def rubro_de_recurso(nombre, categoria_circular=None):
-    """Rubro del dashboard ('agua', 'electricidad', 'papel', 'residuos') para un recurso del catálogo."""
-    if categoria_circular:
-        return "residuos"
+    """Rubro del dashboard ('agua', 'electricidad', 'papel', 'residuos') para un recurso del catálogo.
+
+    Primero se reconoce el nombre: seed.py le pone categoria_circular «APROVECHABLE» a PAPEL y sin
+    esto el consumo de papel (RF9) contaba como residuo. Lo demás (con o sin categoría) es residuo.
+    """
     n = normalizar(nombre)
     if "AGUA" in n:
         return "agua"

@@ -1,8 +1,9 @@
-"""Captura de registros ambientales: agua (RF7), electricidad (RF8) y evidencias (RF11)."""
+"""Captura de registros ambientales: agua (RF7), electricidad (RF8), residuos (RF10) y
+evidencias (RF11)."""
 
 from flask import Blueprint, jsonify, request, send_file
 
-from ..services import consumo_electrico, evidencias
+from ..services import consumo_electrico, evidencias, residuos
 from ..services import registros_service as agua
 from ..services.errores import ReglaNegocioError
 from ..services.rbac_middleware import ADMIN, CAPTURISTA, requiere_rol, usuario_actual
@@ -66,6 +67,31 @@ def registrar_electricidad():
 
 
 # --------------------------------------------------------------- RF11 · evidencias
+# --------------------------------------------------------------- RF10 · residuos
+@bp.post("/registros/residuos")
+@requiere_rol(CAPTURISTA)
+def registrar_residuos():
+    """RF10 + RF11. multipart/form-data con `datos` (JSON) y `evidencia` (obligatoria si hay residuos
+    de manejo especial o peligrosos).
+
+    201 → { registros: [{ id, folio, categoria, clasificacion, cantidad, destino, validacion, kgCO2e }],
+            totalKg, valorizadoKg, porcentajeValorizado, evidencias }
+    404/409 → el periodo no existe o está cerrado; 409 también si la categoría y destino ya se
+    capturaron en esa área y periodo · 422 → { mensaje, errores: { campo: texto } }
+    """
+    datos = residuos.leer_datos(request.form.get("datos"))
+    respuesta = residuos.registrar(datos, request.files.get("evidencia"), usuario_actual())
+    return jsonify(respuesta), 201
+
+
+@bp.get("/registros/residuos/resumen")
+@requiere_rol()
+def resumen_residuos():
+    """RF10: economía circular del periodo → { totalKg, valorizadoKg, porcentajeValorizado,
+    porClasificacion: { APROVECHABLE, MANEJO_ESPECIAL, NO_APROVECHABLE, PELIGROSO, SIN_CLASIFICAR } }"""
+    return jsonify(residuos.resumen_del_periodo(request.args.get("periodoId")))
+
+
 @bp.get("/registros/<int:registro_id>/evidencias")
 @requiere_rol(ADMIN, CAPTURISTA)
 def listar_evidencias(registro_id):

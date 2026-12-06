@@ -119,6 +119,27 @@ def guardar(registro: RegistroAmbiental, archivo: ArchivoValidado) -> tuple[Evid
     return evidencia, destino
 
 
+def guardar_para_varios(
+    registros: list[RegistroAmbiental], archivo: ArchivoValidado
+) -> tuple[list[EvidenciaDocumental], Path]:
+    """Como `guardar`, pero el mismo archivo queda como evidencia de varios registros (RF10: la
+    bitácora de pesaje o el manifiesto cubre todas las categorías). Se escribe una sola vez."""
+    primera, destino = guardar(registros[0], archivo)
+    copias = [
+        EvidenciaDocumental(
+            id_registro=registro.id_registro,
+            nombre_archivo=primera.nombre_archivo,
+            formato_archivo=primera.formato_archivo,
+            tamano_mb=primera.tamano_mb,
+            ruta_almacenamiento=primera.ruta_almacenamiento,
+            metadatos=primera.metadatos,
+        )
+        for registro in registros[1:]
+    ]
+    db.session.add_all(copias)
+    return [primera, *copias], destino
+
+
 def borrar_archivo(ruta: Path | None) -> None:
     if ruta is not None:
         ruta.unlink(missing_ok=True)

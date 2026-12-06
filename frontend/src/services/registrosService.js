@@ -1,6 +1,6 @@
 import { api, ApiError, USE_MOCKS, respuestaMock } from './api'
 import { AREAS_MOCK } from '@/mocks/areas'
-import { CATALOGO_ELECTRICIDAD_MOCK } from '@/mocks/catalogos'
+import { CATALOGO_ELECTRICIDAD_MOCK, CATALOGO_RESIDUOS_MOCK } from '@/mocks/catalogos'
 import { FACTORES_MOCK, RECURSOS_MOCK } from '@/mocks/factores'
 import { PERIODOS_MOCK } from '@/mocks/periodos'
 import { REGISTROS_MOCK } from '@/mocks/registros'
@@ -442,4 +442,152 @@ export async function adjuntarEvidencia(registroId, archivo) {
  */
 export async function descargarEvidencia(evidencia) {
   return api.descargar(evidencia.url.replace(/^\/api/, ''))
+}
+
+// ----------------------------------------------------------------------------- RF10 · residuos
+
+/**
+ * RF10 · Registra los residuos de un punto de acopio: una fila por categoría y destino.
+ *
+ *   POST /api/registros/residuos   (multipart/form-data)
+ *     datos     → JSON: { periodoId, areaId, fechaPesaje: "AAAA-MM-DD", observaciones,
+ *                         lineas: [{ categoria: "organicos", cantidad: 160, destino: "COMPOSTA" }] }
+ *     evidencia → archivo (obligatorio con manejo especial o peligrosos: manifiesto de entrega)
+ *   201 → { registros: [{ id, folio, categoria, categoriaNombre, clasificacion, cantidad, destino,
+ *                         valorizado, validacion, kgCO2e }],
+ *           totalKg, valorizadoKg, porcentajeValorizado, evidencias: [...] }
+ *   404/409 → el periodo no existe o está cerrado; 409 → esa categoría y destino ya se capturaron
+ *   422 → { mensaje, errores: { "lineas.0.cantidad": "...", observaciones, evidencia, ... } }
+ */
+export async function registrarResiduos(datos, evidencia = null) {
+  if (USE_MOCKS) return registrarResiduosMock(datos, evidencia)
+
+  const formData = new FormData()
+  formData.append('datos', JSON.stringify(datos))
+  if (evidencia) formData.append('evidencia', evidencia)
+  return api.post('/registros/residuos', formData)
+}
+
+function registrarResiduosMock(datos, evidencia) {
+  const { areas, categorias, destinos } = CATALOGO_RESIDUOS_MOCK
+  const periodo = PERIODOS_MOCK.find((p) => p.id === datos.periodoId)
+  if (periodo?.estado !== 'abierto') {
+    return respuestaMock(null, { error: new ApiError('El periodo ya está cerrado.', 409) })
+  }
+
+  const area = areas.find((a) => a.id === datos.areaId)
+  const mes = periodo.fechaInicio.slice(0, 7) // los registros de prueba usan "AAAA-MM"
+  const categoriaDe = (clave) => categorias.find((c) => c.clave === clave)
+  const destinoDe = (clave) => destinos.find((d) => d.clave === clave)
+
+  // Como RF12 en el backend: la misma categoría y destino no se repite en el área y periodo
+  for (const linea of datos.lineas) {
+    const repetido = registrosMock.find(
+      (r) =>
+        r.tipo === 'residuos' &&
+        r.periodo === mes &&
+        r.area === area.nombre &&
+        r.categoria === linea.categoria &&
+        r.destino === linea.destino,
+    )
+    if (repetido) {
+      const que = `${categoriaDe(linea.categoria).nombre} con destino ${destinoDe(linea.destino).nombre}`
+      const mensaje = `Ya existe un registro de residuos ${que.toLowerCase()} de «${area.nombre}» en «${periodo.nombre}» (folio ${repetido.folio}). Corrígelo desde Mis registros.`
+      return respuestaMock(null, { error: new ApiError(mensaje, 409) })
+    }
+  }
+
+  const factor = FACTORES_MOCK.find((f) => f.recurso === 'RESIDUO' && f.esVigente)
+  const usuario = leerSesion()?.usuario
+  let id = Math.max(0, ...registrosMock.map((r) => r.id))
+  const registros = datos.lineas.map((linea) => {
+    const categoria = categoriaDe(linea.categoria)
+    const destino = destinoDe(linea.destino)
+    const cantidad = Math.round(linea.cantidad * 100) / 100
+    const fuera = cantidad < categoria.rango.min || cantidad > categoria.rango.max
+    id += 1
+    return {
+      id,
+      folio: `RES-${String(id).padStart(6, '0')}`,
+      categoria: categoria.clave,
+      categoriaNombre: categoria.nombre,
+      clasificacion: categoria.clasificacion,
+      cantidad,
+      destino: destino.clave,
+      valorizado: destino.valorizado,
+      validacion: fuera ? 'fuera_de_rango_justificado' : 'valido',
+      kgCO2e: factor
+        ? Math.round(calcularEmisiones(cantidad, factor.valor) * 10_000) / 10_000
+        : null,
+    }
+  })
+
+  const evidenciaUrl = evidencia ? URL.createObjectURL(evidencia) : null
+  registrosMock = [
+    ...registros.map((r) => ({
+      id: r.id,
+      folio: r.folio,
+      tipo: 'residuos',
+      periodo: mes,
+      periodoAbierto: true,
+      area: area.nombre,
+      cantidad: r.cantidad,
+      kgCO2e: r.kgCO2e,
+      validacion: r.validacion,
+      capturistaId: usuario?.id,
+      capturista: abreviarNombre(usuario?.nombre),
+      evidenciaUrl,
+      categoria: r.categoria,
+      clasificacion: r.clasificacion,
+      destino: r.destino,
+    })),
+    ...registrosMock,
+  ]
+
+  const totalKg = registros.reduce((suma, r) => suma + r.cantidad, 0)
+  const valorizadoKg = registros
+    .filter((r) => r.valorizado)
+    .reduce((suma, r) => suma + r.cantidad, 0)
+  return respuestaMock(
+    {
+      registros,
+      totalKg,
+      valorizadoKg,
+      porcentajeValorizado: totalKg ? Math.round((valorizadoKg / totalKg) * 10_000) / 100 : 0,
+      evidencias: [],
+    },
+    { retraso: 700 },
+  )
+}
+
+/**
+ * RF10 · Economía circular del periodo (todas las áreas): kg por clasificación y % valorizado.
+ *
+ *   GET /api/registros/residuos/resumen?periodoId=4
+ *   200 → { periodoId, totalKg, valorizadoKg, porcentajeValorizado,
+ *           porClasificacion: { APROVECHABLE, MANEJO_ESPECIAL, NO_APROVECHABLE, PELIGROSO, SIN_CLASIFICAR } }
+ */
+export async function obtenerResumenResiduos(periodoId) {
+  if (!USE_MOCKS) return api.get('/registros/residuos/resumen', { params: { periodoId } })
+
+  const periodo = PERIODOS_MOCK.find((p) => p.id === periodoId)
+  const mes = periodo?.fechaInicio.slice(0, 7)
+  const porClasificacion = {
+    APROVECHABLE: 0,
+    MANEJO_ESPECIAL: 0,
+    NO_APROVECHABLE: 0,
+    PELIGROSO: 0,
+    SIN_CLASIFICAR: 0,
+  }
+  let totalKg = 0
+  let valorizadoKg = 0
+  // Solo los que tienen destino (los de RF10), como el backend
+  for (const r of registrosMock) {
+    if (r.tipo !== 'residuos' || r.periodo !== mes || !r.destino) continue
+    porClasificacion[r.clasificacion ?? 'SIN_CLASIFICAR'] += r.cantidad
+    totalKg += r.cantidad
+    if (r.destino !== 'DISPOSICION_FINAL') valorizadoKg += r.cantidad
+  }
+  const porcentajeValorizado = totalKg ? Math.round((valorizadoKg / totalKg) * 10_000) / 100 : 0
+  return respuestaMock({ periodoId, totalKg, valorizadoKg, porcentajeValorizado, porClasificacion })
 }
