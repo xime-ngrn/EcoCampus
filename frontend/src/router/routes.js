@@ -67,7 +67,7 @@ export const appRoutes = [
   {
     path: 'registrar-residuos',
     name: 'registrar-residuos',
-    component: EnConstruccion,
+    component: () => import('@/views/captura/RegistrarResiduosView.vue'),
     meta: { title: 'Registrar residuos', icon: Trash, roles: [CAPTURISTA] },
   },
   {
