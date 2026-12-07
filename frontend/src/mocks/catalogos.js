@@ -23,6 +23,20 @@ export const CATALOGO_ELECTRICIDAD_MOCK = {
   },
 }
 
+/** Misma forma que responde GET /api/catalogos/papel */
+export const CATALOGO_PAPEL_MOCK = {
+  areas: AREAS_MOCK,
+  rangoKg: { min: 1, max: 2000 },
+  factor: {
+    id: 3,
+    valor: 0.919,
+    unidad: 'kg CO2e/kg',
+    fuente: 'GHG Protocol Scope 3 - Papel bond virgen',
+    vigenteDesde: '2026-01-01',
+  },
+  kgPorResma: 2.26,
+}
+
 // RF10: los orgánicos son los únicos que pueden ir a composta
 const DESTINOS_RESIDUOS = ['REUTILIZACION', 'RECICLAJE', 'COMPOSTA', 'DISPOSICION_FINAL']
 const SIN_COMPOSTA = DESTINOS_RESIDUOS.filter((d) => d !== 'COMPOSTA')

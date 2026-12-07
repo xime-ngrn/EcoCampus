@@ -1,9 +1,9 @@
-"""Captura de registros ambientales: agua (RF7), electricidad (RF8), residuos (RF10) y
-evidencias (RF11)."""
+"""Captura de registros ambientales: agua (RF7), electricidad (RF8), papel (RF9), residuos (RF10)
+y evidencias (RF11)."""
 
 from flask import Blueprint, jsonify, request, send_file
 
-from ..services import consumo_electrico, evidencias, residuos
+from ..services import consumo_electrico, consumo_papel, evidencias, residuos
 from ..services import registros_service as agua
 from ..services.errores import ReglaNegocioError
 from ..services.rbac_middleware import ADMIN, CAPTURISTA, requiere_rol, usuario_actual
@@ -66,7 +66,24 @@ def registrar_electricidad():
     return jsonify(respuesta), 201
 
 
-# --------------------------------------------------------------- RF11 · evidencias
+# ------------------------------------------------------------------- RF9 · papel
+@bp.post("/registros/papel")
+@requiere_rol(CAPTURISTA)
+def registrar_papel():
+    """RF9 + RF11. multipart/form-data con `datos` (JSON) y, opcional, `evidencia` (archivo).
+
+    datos: { periodoId, areaId, unidad: "kg"|"resmas", cantidad, fuente: "compras"|"almacen"|
+             "contador", observaciones? }
+    201 → { id, folio, kg, cantidadCapturada, unidad, fuente, kgPorResma, tipoIngreso, kgCO2e,
+            validacion, factor, evidencias }
+    404/409 → el periodo no existe, está cerrado o ya hay un registro de esa área
+    422 → { mensaje, errores: { campo: texto } }
+    """
+    datos = consumo_electrico.leer_datos(request.form.get("datos"))
+    respuesta = consumo_papel.registrar(datos, request.files.get("evidencia"), usuario_actual())
+    return jsonify(respuesta), 201
+
+
 # --------------------------------------------------------------- RF10 · residuos
 @bp.post("/registros/residuos")
 @requiere_rol(CAPTURISTA)
@@ -92,6 +109,7 @@ def resumen_residuos():
     return jsonify(residuos.resumen_del_periodo(request.args.get("periodoId")))
 
 
+# --------------------------------------------------------------- RF11 · evidencias
 @bp.get("/registros/<int:registro_id>/evidencias")
 @requiere_rol(ADMIN, CAPTURISTA)
 def listar_evidencias(registro_id):

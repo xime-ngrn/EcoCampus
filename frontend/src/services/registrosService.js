@@ -1,6 +1,10 @@
 import { api, ApiError, USE_MOCKS, respuestaMock } from './api'
 import { AREAS_MOCK } from '@/mocks/areas'
-import { CATALOGO_ELECTRICIDAD_MOCK, CATALOGO_RESIDUOS_MOCK } from '@/mocks/catalogos'
+import {
+  CATALOGO_ELECTRICIDAD_MOCK,
+  CATALOGO_PAPEL_MOCK,
+  CATALOGO_RESIDUOS_MOCK,
+} from '@/mocks/catalogos'
 import { FACTORES_MOCK, RECURSOS_MOCK } from '@/mocks/factores'
 import { PERIODOS_MOCK } from '@/mocks/periodos'
 import { REGISTROS_MOCK } from '@/mocks/registros'
@@ -401,6 +405,99 @@ function registrarElectricidadMock(datos, evidencia) {
 
   return respuestaMock(
     { id, folio: registro.folio, kwh, kgCO2e, validacion, factor, evidencias: [] },
+    { retraso: 700 },
+  )
+}
+
+/**
+ * RF9 · Registra el consumo de papel de un periodo. Solo Capturista.
+ *
+ *   POST /api/registros/papel          (multipart/form-data)
+ *   Campos:
+ *     datos      JSON con:
+ *                  "periodoId":     4          ← un periodo ABIERTO (RF5)
+ *                  "areaId":        2
+ *                  "unidad":        "kg" | "resmas"
+ *                  "cantidad":      50         ← en la unidad elegida (resmas en enteros)
+ *                  "fuente":        "compras" | "almacen" | "contador"
+ *                  "observaciones": "..."      ← obligatorio si los kg salen del rango esperado
+ *     evidencia  archivo PDF/JPG/PNG de máximo 5 MB (RF11, opcional)
+ *
+ *   201 → { "id", "folio", "kg", "cantidadCapturada", "unidad", "fuente", "kgPorResma",
+ *           "tipoIngreso": "lectura"|"estimacion", "kgCO2e", "validacion", "factor", "evidencias" }
+ *   404 → el periodo no existe · 409 → el periodo está cerrado o ya hay un registro de esa área
+ *   422 → { "mensaje": "...", "errores": { "campo": "..." } }
+ *
+ * El backend convierte las resmas a kg con el peso del factor vigente y calcula las emisiones.
+ */
+export async function registrarConsumoPapel(datos, evidencia = null) {
+  if (USE_MOCKS) return registrarPapelMock(datos)
+
+  const formData = new FormData()
+  formData.append('datos', JSON.stringify(datos))
+  if (evidencia) formData.append('evidencia', evidencia)
+  return api.post('/registros/papel', formData)
+}
+
+// Simula lo que hace el backend: valida, convierte a kg, guarda y responde con el folio
+function registrarPapelMock(datos) {
+  const { areas, rangoKg, factor, kgPorResma } = CATALOGO_PAPEL_MOCK
+  const periodo = PERIODOS_MOCK.find((p) => p.id === datos.periodoId)
+  if (periodo?.estado !== 'abierto') {
+    return respuestaMock(null, { error: new ApiError('El periodo ya está cerrado.', 409) })
+  }
+
+  const area = areas.find((a) => a.id === datos.areaId)
+  const mes = periodo.fechaInicio.slice(0, 7)
+  if (
+    registrosMock.some((r) => r.tipo === 'papel' && r.periodo === mes && r.area === area.nombre)
+  ) {
+    const mensaje = `Ya existe un registro de papel de «${area.nombre}» en «${periodo.nombre}». Corrígelo desde Mis registros.`
+    return respuestaMock(null, { error: new ApiError(mensaje, 409) })
+  }
+
+  const enResmas = datos.unidad === 'resmas'
+  const kg = Math.round((enResmas ? datos.cantidad * kgPorResma : datos.cantidad) * 100) / 100
+  const kgCO2e = Math.round(calcularEmisiones(kg, factor.valor) * 10_000) / 10_000
+  const validacion = kg < rangoKg.min || kg > rangoKg.max ? 'fuera_de_rango_justificado' : 'valido'
+  const usuario = leerSesion()?.usuario
+  const id = Math.max(0, ...registrosMock.map((r) => r.id)) + 1
+  const folio = `PAP-${String(id).padStart(6, '0')}`
+
+  registrosMock = [
+    {
+      id,
+      folio,
+      tipo: 'papel',
+      tipoIngreso: enResmas ? 'estimacion' : 'lectura',
+      periodo: mes,
+      periodoAbierto: true,
+      area: area.nombre,
+      cantidad: kg,
+      kgCO2e,
+      validacion,
+      capturistaId: usuario?.id,
+      capturista: abreviarNombre(usuario?.nombre),
+      evidenciaUrl: null,
+    },
+    ...registrosMock,
+  ]
+
+  return respuestaMock(
+    {
+      id,
+      folio,
+      kg,
+      cantidadCapturada: datos.cantidad,
+      unidad: datos.unidad,
+      fuente: datos.fuente,
+      kgPorResma: enResmas ? kgPorResma : null,
+      tipoIngreso: enResmas ? 'estimacion' : 'lectura',
+      kgCO2e,
+      validacion,
+      factor: { valor: factor.valor, unidad: factor.unidad },
+      evidencias: [],
+    },
     { retraso: 700 },
   )
 }

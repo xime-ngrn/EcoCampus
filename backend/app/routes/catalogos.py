@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify
 
 from ..services import catalogos as servicio
-from ..services import residuos
+from ..services import consumo_papel, residuos
 from ..services.rbac_middleware import requiere_rol
 
 bp = Blueprint("catalogos", __name__)
@@ -19,6 +19,13 @@ def areas():
 def electricidad():
     """GET /api/catalogos/electricidad → { areas, rangoKwh: { min, max }, factor } (RF8)"""
     return jsonify(servicio.catalogo_electricidad())
+
+
+@bp.get("/papel")
+@requiere_rol()
+def papel():
+    """GET /api/catalogos/papel → { areas, rangoKg: { min, max }, factor, kgPorResma } (RF9)"""
+    return jsonify(consumo_papel.catalogo_papel())
 
 
 @bp.get("/residuos")
