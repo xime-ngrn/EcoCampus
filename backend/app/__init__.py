@@ -30,6 +30,9 @@ def create_app(config_class=Config):
     # RF14: listener que calcula la huella de cada registro al guardarlo, modificarlo o borrarlo
     from .services import huella  # noqa: F401
 
+    # RF18: listener que recalcula avance y semáforo de las metas cuando cambian sus registros
+    from .services import seguimiento_metas  # noqa: F401
+
     # Rutas
     from .routes import register_blueprints
 

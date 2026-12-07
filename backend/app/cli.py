@@ -3,6 +3,7 @@
 import click
 
 from app.services.huella import recalcular_huella
+from app.services.seguimiento_metas import recalcular_metas
 from app.services.recomendaciones import precargar_recomendaciones
 
 
@@ -20,3 +21,9 @@ def register_cli(app):
     def _recalcular(periodo):
         """RF14: recalcula la huella de carbono (p. ej. tras cambiar un factor de emisión)."""
         click.echo(f"Registros recalculados: {recalcular_huella(periodo)}")
+
+    @app.cli.command("recalcular-metas")
+    @click.option("--periodo", type=int, default=None, help="id_periodo base u objetivo (si se omite, todas)")
+    def _recalcular_metas(periodo):
+        """RF18: recalcula avance y semáforo de las metas (p. ej. las creadas antes de RF18)."""
+        click.echo(f"Metas revisadas: {recalcular_metas(periodo)}")

@@ -21,6 +21,14 @@ def listar():
     return jsonify(servicio.listar_metas(request.args.get("estado") or None))
 
 
+@bp.get("/seguimiento")
+@requiere_rol()  # cualquier usuario con sesión: lo usa el dashboard (RF15)
+def seguimiento():
+    """RF18 · GET /api/metas/seguimiento → { metas: [...activas, con avance y semáforo],
+    resumen: { verde, amarillo, rojo, sinDatos } }"""
+    return jsonify(servicio.seguimiento())
+
+
 @bp.post("/vista-previa")
 @requiere_rol(DIRECTIVO)
 def vista_previa():
