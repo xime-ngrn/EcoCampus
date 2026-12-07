@@ -1,7 +1,7 @@
 """RF12 · Validación compartida de los registros ambientales.
 
 Antes de guardar o corregir un registro, cada módulo de captura pasa la cantidad por aquí
-(RF7 agua, RF8 electricidad, RF9 papel y RF10 residuos; RF13 edición, cuando tenga backend):
+(RF7 agua, RF8 electricidad, RF9 papel, RF10 residuos y RF13 corrección):
 
   1. La cantidad es un número finito, mayor que 0 y cabe en registro_ambiental.cantidad.
   2. Está dentro del rango del catálogo de RF6 (rango_min a rango_max del recurso). Si sale del

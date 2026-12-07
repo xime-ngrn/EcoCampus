@@ -17,9 +17,3 @@ export const VALIDACIONES = Object.freeze({
   },
   fuera_de_rango: { etiqueta: 'Fuera de rango', clase: 'badge badge-danger' },
 })
-
-export const PERIODICIDADES = Object.freeze({
-  mensual: 'Mensual',
-  bimestral: 'Bimestral',
-  anual: 'Anual',
-})

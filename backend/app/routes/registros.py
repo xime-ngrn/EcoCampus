@@ -1,9 +1,9 @@
-"""Captura de registros ambientales: agua (RF7), electricidad (RF8), papel (RF9), residuos (RF10)
-y evidencias (RF11)."""
+"""Registros ambientales: captura de agua (RF7), electricidad (RF8), papel (RF9) y residuos (RF10),
+evidencias (RF11) y consulta, corrección y baja de registros (RF13)."""
 
 from flask import Blueprint, jsonify, request, send_file
 
-from ..services import consumo_electrico, consumo_papel, evidencias, residuos
+from ..services import consumo_electrico, consumo_papel, edicion_registros, evidencias, residuos
 from ..services import registros_service as agua
 from ..services.errores import ReglaNegocioError
 from ..services.rbac_middleware import ADMIN, CAPTURISTA, requiere_rol, usuario_actual
@@ -107,6 +107,38 @@ def resumen_residuos():
     """RF10: economía circular del periodo → { totalKg, valorizadoKg, porcentajeValorizado,
     porClasificacion: { APROVECHABLE, MANEJO_ESPECIAL, NO_APROVECHABLE, PELIGROSO, SIN_CLASIFICAR } }"""
     return jsonify(residuos.resumen_del_periodo(request.args.get("periodoId")))
+
+
+# ------------------------------------------------- RF13 · consultar, corregir, eliminar
+@bp.get("/registros")
+@requiere_rol(ADMIN, CAPTURISTA)
+def listar_registros():
+    """RF13. GET /api/registros?tipo=&periodoId=&capturistaId= → registros vigentes.
+
+    El administrador ve todos (y puede filtrar por capturista); el capturista, solo los suyos.
+    → [{ id, folio, tipo, recurso, destino, tipoIngreso, periodo: { id, nombre, abierto },
+         area: { id, nombre }, cantidad, unidad, kgCO2e, validacion, rango, observaciones,
+         capturista: { id, nombre }, evidencias, fechaRegistro }]
+    """
+    return jsonify(edicion_registros.listar(request.args, usuario_actual()))
+
+
+@bp.put("/registros/<int:registro_id>")
+@requiere_rol(ADMIN, CAPTURISTA)
+def corregir_registro(registro_id):
+    """RF13. JSON { cantidad, observaciones? } → el registro corregido (mismo formato que la lista).
+
+    403 → no es suyo · 404 → no existe o ya se eliminó · 409 → periodo cerrado
+    422 → { mensaje, errores: { cantidad | observaciones: texto } } (reglas de RF12)
+    """
+    return jsonify(edicion_registros.corregir(registro_id, _cuerpo(), usuario_actual()))
+
+
+@bp.delete("/registros/<int:registro_id>")
+@requiere_rol(ADMIN, CAPTURISTA)
+def eliminar_registro(registro_id):
+    """RF13. Baja lógica → { id, folio, estado: "eliminado" } · 403/404/409 como al corregir."""
+    return jsonify(edicion_registros.eliminar(registro_id, usuario_actual()))
 
 
 # --------------------------------------------------------------- RF11 · evidencias
