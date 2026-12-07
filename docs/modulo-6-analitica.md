@@ -15,6 +15,7 @@ Este documento describe el backend del módulo (el dashboard en Vue va aparte y 
 | Generador de CSV (RF21) | `backend/app/services/exportacion_csv.py` |
 | Modelos | Los de `develop` (`dominio_models.py`, `periodo.py`), con las relaciones `RegistroAmbiental.huella`, `HuellaCarbono.registro/factor` y `MetaReduccion.recurso/area` |
 | Cliente del frontend con los contratos | `frontend/src/services/analiticaService.js` |
+| Pantallas (RF14, RF15, RF16, RF19) y sección PDF de Reportes (RF20) | `frontend/src/views/analitica/`, `frontend/src/views/reportes/ReportesView.vue`, gráficas SVG en `frontend/src/components/graficas/` y datos de prueba en `frontend/src/mocks/analitica.js` |
 | Pruebas | `backend/tests/analitica/` (huella, indicadores, reportes e integración con roles) |
 
 Dependencia nueva: `reportlab` (en `requirements.txt`).
@@ -82,7 +83,7 @@ Todos viven en `backend/app/services/clasificacion.py`; si el equipo usa otros t
 
 | Dato | Lo que asume el módulo |
 |---|---|
-| Rubro de un recurso | Si tiene `categoria_circular` → residuos; si no, por nombre: contiene “agua”, “eléctric/energía” o “papel” |
+| Rubro de un recurso | Los recursos del catálogo oficial `AGUA`, `ELECTRICIDAD` y `PAPEL` son consumo aunque traigan `categoria_circular` (el PAPEL de `seed.py` trae «APROVECHABLE»); cualquier otro con `categoria_circular` → residuos; si no, por nombre: contiene “agua”, “eléctric/energía” o “papel” |
 | Medido vs. estimado | `tipo_ingreso` que contenga `ESTIM` o `PROXY` = estimado; cualquier otro = medido |
 | Residuo valorizado | `destino_residuo` = Reutilización, Reciclaje o Composta (sin importar acentos o mayúsculas) |
 | Registros que cuentan | Solo `estado_registro = 'VIGENTE'` |

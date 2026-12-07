@@ -14,11 +14,38 @@ const UNIDADES = { electricidad: 'kWh', agua: 'm3', papel: 'kg', residuos: 'kg' 
  *   200 → [{ "id", "rubro", "unidad", "area": { "id", "nombre" } | null, "porcentajeReduccion",
  *            "periodoBase": { "id", "nombre" }, "periodoObjetivo": { "id", "nombre" },
  *            "valorBase", "valorObjetivo", "porcentajeAvance", "semaforo", "estado",
- *            "directivo": { "id", "nombre" } }]
+ *            "directivo": { "id", "nombre" },
+ *            "valorActual", "sinDatos", "periodoObjetivoAbierto" }]
+ *
+ * RF18: el backend recalcula el avance y el semáforo antes de responder.
+ *   Avance = (base − actual) / (base − objetivo) × 100 · verde ≥ 100 %, amarillo 50–99 %, rojo < 50 %
+ *   actual = consumo del rubro (y área) en el periodo objetivo; sin registros → "sinDatos" (0 %, rojo)
  */
 export async function listarMetas({ estado } = {}) {
   if (USE_MOCKS) return respuestaMock(metasMock.filter((m) => !estado || m.estado === estado))
   return api.get('/metas', { params: { estado } })
+}
+
+/**
+ * RF18 · Avance de las metas ACTIVAS para el dashboard. Cualquier usuario con sesión.
+ *
+ *   GET /api/metas/seguimiento
+ *   200 → { "metas": [mismos campos que listarMetas, sin "directivo"],
+ *           "resumen": { "verde", "amarillo", "rojo", "sinDatos" } }
+ */
+export async function obtenerSeguimientoMetas() {
+  if (!USE_MOCKS) return api.get('/metas/seguimiento')
+
+  const metas = metasMock
+    .filter((m) => m.estado === 'activa')
+    .map((m) => {
+      const copia = { ...m }
+      delete copia.directivo // el backend no manda quién la creó
+      return copia
+    })
+  const resumen = { verde: 0, amarillo: 0, rojo: 0, sinDatos: 0 }
+  for (const meta of metas) resumen[meta.sinDatos ? 'sinDatos' : meta.semaforo]++
+  return respuestaMock({ metas, resumen })
 }
 
 /**
@@ -62,8 +89,13 @@ export async function crearMeta(datos) {
       periodoObjetivo: periodo(datos.periodoObjetivoId),
       valorBase,
       valorObjetivo,
+      // RF18: recién creada en el demo, el periodo objetivo no tiene registros
+      valorActual: 0,
       porcentajeAvance: 0,
       semaforo: 'rojo',
+      sinDatos: true,
+      periodoObjetivoAbierto:
+        PERIODOS_MOCK.find((p) => p.id === datos.periodoObjetivoId)?.estado === 'abierto',
       estado: 'activa',
       directivo: { id: leerSesion()?.usuario?.id, nombre: leerSesion()?.usuario?.nombre },
     }

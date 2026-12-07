@@ -28,14 +28,11 @@ import { ROLES, TODOS_LOS_ROLES } from '@/constants/roles'
 
 const { ADMIN, CAPTURISTA, DIRECTIVO } = ROLES
 
-// Pantalla temporal para lo que todavía no existe
-const EnConstruccion = () => import('@/views/EnConstruccionView.vue')
-
 export const appRoutes = [
   {
     path: 'panel',
     name: 'panel',
-    component: EnConstruccion,
+    component: () => import('@/views/analitica/PanelView.vue'),
     meta: { title: 'Panel general', icon: LayoutGrid, roles: TODOS_LOS_ROLES },
   },
   {
@@ -59,7 +56,7 @@ export const appRoutes = [
       {
         path: 'papel',
         name: 'consumo-papel',
-        component: EnConstruccion,
+        component: () => import('@/views/captura/RegistrarPapelView.vue'),
         meta: { title: 'Registrar consumo de papel' },
       },
     ],
@@ -67,13 +64,14 @@ export const appRoutes = [
   {
     path: 'registrar-residuos',
     name: 'registrar-residuos',
-    component: EnConstruccion,
+    component: () => import('@/views/captura/RegistrarResiduosView.vue'),
     meta: { title: 'Registrar residuos', icon: Trash, roles: [CAPTURISTA] },
   },
   {
     path: 'mis-registros',
     name: 'mis-registros',
-    component: EnConstruccion,
+    component: () => import('@/views/registros/ConsultarRegistrosView.vue'),
+    props: { propios: true },
     meta: { title: 'Mis registros', icon: List, roles: [CAPTURISTA] },
   },
   {
@@ -91,13 +89,13 @@ export const appRoutes = [
   {
     path: 'huella',
     name: 'huella',
-    component: EnConstruccion,
+    component: () => import('@/views/analitica/HuellaView.vue'),
     meta: { title: 'Huella de carbono', icon: Cloud, roles: [ADMIN, DIRECTIVO] },
   },
   {
     path: 'comparar',
     name: 'comparar',
-    component: EnConstruccion,
+    component: () => import('@/views/analitica/CompararView.vue'),
     meta: { title: 'Comparar periodos', icon: ChartColumn, roles: [ADMIN, DIRECTIVO] },
   },
   {
@@ -143,7 +141,7 @@ export const appRoutes = [
   {
     path: 'buenas-practicas',
     name: 'buenas-practicas',
-    component: EnConstruccion,
+    component: () => import('@/views/analitica/BuenasPracticasView.vue'),
     meta: { title: 'Buenas prácticas', icon: Lightbulb, roles: TODOS_LOS_ROLES },
   },
 ]

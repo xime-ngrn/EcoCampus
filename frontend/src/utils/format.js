@@ -15,6 +15,21 @@ export function formatearCantidad(valor, maxDecimales = 1) {
   return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: maxDecimales }).format(valor)
 }
 
+/** Ejes de las gráficas: 850 → "850" · 12500 → "12.5 mil" · 2400000 → "2.4 M" */
+export function formatearCompacto(valor) {
+  if (Math.abs(valor) < 10_000) return formatearCantidad(valor, 1)
+  return new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 }).format(
+    valor,
+  )
+}
+
+/** Variación porcentual con signo: 12.345 → "+12.3 %" · -4 → "−4.0 %" · null → "—" */
+export function formatearVariacion(porcentaje) {
+  if (porcentaje === null || porcentaje === undefined) return '—'
+  const signo = porcentaje > 0 ? '+' : porcentaje < 0 ? '−' : ''
+  return `${signo}${formatearNumero(Math.abs(porcentaje), 1)} %`
+}
+
 /** 8178892 → "7.8 MB" · 350000 → "342 KB" · 200 → "1 KB" */
 export function formatearTamanoArchivo(bytes) {
   const MB = 1024 * 1024

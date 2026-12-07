@@ -12,7 +12,7 @@ from app.services.catalogo_recomendaciones import RECOMENDACIONES
 from app.services.clasificacion import RUBROS, normalizar, rubro_de_recurso
 from app.services.indicadores import comparar_periodos
 
-ORDEN_CRITERIO = {"ALTO": 0, "MEDIO": 1, "BAJO": 2}
+ORDEN_CRITERIO = {"ALTO": 0, "MEDIO": 1, "BAJO": 2}  # seed.py los guarda como IMPACTO_ALTO, etc.
 
 
 def periodo_anterior(periodo):
@@ -81,7 +81,7 @@ def recomendaciones_priorizadas(periodo=None, rubro=None):
         key=lambda i: (
             0 if i["metaEnRojo"] else 1,
             -i["aumentoPorcentaje"] if i["aumentoPorcentaje"] is not None else float("inf"),
-            ORDEN_CRITERIO.get(normalizar(i["criterioPrioridad"]), 3),
+            ORDEN_CRITERIO.get(normalizar(i["criterioPrioridad"]).removeprefix("IMPACTO_"), 3),
             i["id"],
         )
     )

@@ -337,6 +337,13 @@
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+/* Encabezado de fila (tablas de indicadores): texto normal, no como los títulos de columna */
+.table th[scope='row'] {
+  font-size: var(--text-sm);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--color-text);
+}
 .table td {
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--color-border);
