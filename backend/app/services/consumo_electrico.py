@@ -13,11 +13,9 @@ import json
 import math
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, select
-
 from ..extensions import db
 from ..models import AreaEdificio, RegistroAmbiental
-from . import evidencias
+from . import evidencias, validacion
 from .bitacora import registrar_bitacora
 from .catalogos import factor_vigente, obtener_recurso, prefijo_folio
 from .errores import ReglaNegocioError
@@ -182,38 +180,26 @@ def registrar(datos: dict, archivo, usuario) -> dict:
     elif tipo_ingreso == "lectura":
         errores["evidencia"] = "Adjunta el recibo de CFE o la foto del medidor."
 
+    # RF12 (services/validacion.py): kWh positivos y dentro del rango de RF6; fuera del rango solo
+    # se acepta con observaciones. Se juntan con los demás errores del formulario.
     recurso = obtener_recurso("electricidad")
     cantidad = None
-    fuera_de_rango = False
+    estado_validacion = validacion.VALIDO
     if kwh is not None:
-        cantidad = Decimal(str(kwh)).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
-        if cantidad <= 0:
-            errores["kwh" if tipo_ingreso == "lectura" else "equipos"] = "El consumo debe ser mayor a 0 kWh."
-        fuera_de_rango = not (recurso.rango_min <= cantidad <= recurso.rango_max)
-        if fuera_de_rango and not observaciones:
-            errores["observaciones"] = (
-                "Explica por qué el consumo está fuera del rango esperado "
-                f"({_miles(recurso.rango_min)} a {_miles(recurso.rango_max)} kWh)."
-            )
+        redondeado = Decimal(str(kwh)).quantize(DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        cantidad, motivo = validacion.revisar_cantidad(redondeado)
+        if motivo:
+            errores["kwh" if tipo_ingreso == "lectura" else "equipos"] = motivo
+        else:
+            estado_validacion, motivo = validacion.revisar_rango(recurso, cantidad, observaciones, "kWh")
+            if motivo:
+                errores["observaciones"] = motivo
 
     if errores:
         raise ReglaNegocioError("Revisa los datos del registro.", 422, errores)
 
-    # Un solo registro vigente de electricidad por área en cada periodo; para cambiarlo se corrige
-    duplicado = db.session.scalar(
-        select(RegistroAmbiental.folio).where(
-            RegistroAmbiental.id_periodo == periodo.id,
-            RegistroAmbiental.id_recurso == recurso.id_recurso,
-            RegistroAmbiental.id_area == area.id_area,
-            func.upper(RegistroAmbiental.estado_registro) == "VIGENTE",
-        )
-    )
-    if duplicado:
-        raise ReglaNegocioError(
-            f"Ya existe un registro de electricidad de «{area.nombre_area}» en «{periodo.nombre}» "
-            f"(folio {duplicado}). Corrígelo desde Mis registros.",
-            409,
-        )
+    # RF12: un solo registro vigente de electricidad por área y periodo; se corrige, no se repite
+    validacion.exigir_sin_duplicado(periodo.id, recurso, area, nombre_periodo=periodo.nombre)
 
     # Sin factor vigente no hay huella que calcular: se avisa antes de guardar (503)
     factor_vigente(recurso)
@@ -270,7 +256,7 @@ def registrar(datos: dict, archivo, usuario) -> dict:
         "folio": registro.folio,
         "kwh": float(cantidad),
         "kgCO2e": float(emision),
-        "validacion": "fuera_de_rango_justificado" if fuera_de_rango else "valido",
+        "validacion": estado_validacion,
         "factor": {"valor": float(factor.valor_factor), "unidad": factor.unidad_factor},
         "evidencias": [evidencias.evidencia_a_dict(evidencia)] if evidencia else [],
     }

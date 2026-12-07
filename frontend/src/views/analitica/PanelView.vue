@@ -5,7 +5,8 @@
  * Abre en el periodo más reciente con registros. Muestra la huella del periodo como cifra
  * principal, una tarjeta por rubro (con el reparto medido / estimado) y la tendencia de los
  * últimos 6 periodos. Todo sale de UNA llamada: GET /api/indicadores/tendencias?periodos=…
- * (el último periodo de la serie es el seleccionado).
+ * (el último periodo de la serie es el seleccionado). Abajo de las tarjetas va el avance de las
+ * metas activas (RF18, GET /api/metas/seguimiento), que no depende del filtro.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { CircleExclamationPoint, Droplet, FileText, Trash, Zap } from '@lucide/vue'
@@ -16,10 +17,12 @@ import LeyendaGrafica from '@/components/graficas/LeyendaGrafica.vue'
 import TarjetaGrafica from '@/components/graficas/TarjetaGrafica.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { RUBROS, nombreCorto, unidadLegible } from '@/constants/analitica'
+import { SEMAFOROS, SIN_DATOS } from '@/constants/metas'
 import { TIPOS_REGISTRO } from '@/constants/registros'
 import { ROLES } from '@/constants/roles'
 import { useCatalogosAnalitica } from '@/composables/useCatalogosAnalitica'
 import { obtenerTendencias } from '@/services/analiticaService'
+import { obtenerSeguimientoMetas } from '@/services/metasService'
 import { useAuthStore } from '@/stores/auth'
 import { formatearCantidad, formatearNumero } from '@/utils/format'
 
@@ -29,6 +32,7 @@ const ESTIMADO = { nombre: 'Estimado', color: 'var(--serie-2)' }
 
 const auth = useAuthStore()
 const verHuella = computed(() => [ROLES.ADMIN, ROLES.DIRECTIVO].includes(auth.rol))
+const verMetas = computed(() => auth.rol === ROLES.DIRECTIVO) // la pantalla de metas es del directivo
 
 const catalogos = useCatalogosAnalitica()
 const { areas, recientesPrimero } = catalogos
@@ -56,8 +60,20 @@ async function cargarDatos() {
   }
 }
 
+// ---------- RF18 · Metas activas ----------
+const seguimiento = ref(null) // { metas, resumen }; si falla, la tarjeta no se muestra
+
+async function cargarMetas() {
+  try {
+    seguimiento.value = await obtenerSeguimientoMetas()
+  } catch {
+    seguimiento.value = null
+  }
+}
+
 async function iniciar() {
   cargando.value = true
+  cargarMetas()
   await catalogos.cargar()
   if (catalogos.error.value) {
     error.value = catalogos.error.value
@@ -109,6 +125,18 @@ const seriesDe = (rubro) => [
 
 const tieneDatos = (rubro) =>
   [...datos.value.series[rubro].medido, ...datos.value.series[rubro].estimado].some((v) => v > 0)
+
+const metas = computed(() => seguimiento.value?.metas.slice(0, 5) ?? [])
+const resumenMetas = computed(() => {
+  const r = seguimiento.value?.resumen ?? {}
+  return [
+    ...Object.entries(SEMAFOROS).map(([clave, s]) => ({ clave, ...s, total: r[clave] ?? 0 })),
+    { clave: 'sinDatos', ...SIN_DATOS, total: r.sinDatos ?? 0 },
+  ].filter((item) => item.total > 0)
+})
+const estadoMeta = (meta) => (meta.sinDatos ? SIN_DATOS : (SEMAFOROS[meta.semaforo] ?? SIN_DATOS))
+const anchoAvance = (meta) =>
+  meta.sinDatos ? 0 : Math.max(0, Math.min(100, meta.porcentajeAvance))
 
 const cantidad = (valor, decimales = 1) =>
   valor === null || valor === undefined ? '—' : formatearCantidad(valor, decimales)
@@ -231,6 +259,60 @@ const cantidad = (valor, decimales = 1) =>
             </article>
           </section>
         </template>
+
+        <section v-if="metas.length" class="card card-body metas" aria-labelledby="titulo-metas">
+          <header class="metas-encabezado">
+            <div>
+              <h2 id="titulo-metas" class="metas-titulo">Metas de reducción</h2>
+              <p class="text-muted metas-subtitulo">
+                Avance de las metas activas con el consumo de su periodo objetivo.
+              </p>
+            </div>
+            <ul class="metas-resumen" aria-label="Metas por color del semáforo">
+              <li v-for="item in resumenMetas" :key="item.clave" :class="item.clase">
+                {{ item.etiqueta }}: {{ item.total }}
+              </li>
+            </ul>
+          </header>
+
+          <ul class="metas-lista">
+            <li v-for="meta in metas" :key="meta.id" class="meta">
+              <div class="meta-nombre">
+                <strong>{{ TIPOS_REGISTRO[meta.rubro]?.etiqueta ?? meta.rubro }}</strong>
+                · {{ meta.area?.nombre ?? 'Todo el campus' }}
+                <span class="text-muted meta-detalle">
+                  −{{ formatearNumero(meta.porcentajeReduccion, 0) }} % ·
+                  {{ meta.periodoBase.nombre }} → {{ meta.periodoObjetivo.nombre }}
+                </span>
+              </div>
+              <span class="meta-pista" aria-hidden="true">
+                <span
+                  class="meta-barra"
+                  :style="{
+                    width: `${anchoAvance(meta)}%`,
+                    background: SEMAFOROS[meta.semaforo]?.color,
+                  }"
+                />
+              </span>
+              <span class="meta-estado">
+                <span :class="estadoMeta(meta).clase">
+                  <template v-if="meta.sinDatos">{{ SIN_DATOS.etiqueta }}</template>
+                  <template v-else>
+                    {{ formatearNumero(meta.porcentajeAvance, 1) }} % ·
+                    {{ estadoMeta(meta).etiqueta }}
+                  </template>
+                </span>
+                <small v-if="meta.periodoObjetivoAbierto && !meta.sinDatos" class="text-muted">
+                  parcial
+                </small>
+              </span>
+            </li>
+          </ul>
+
+          <RouterLink v-if="verMetas" :to="{ name: 'metas' }" class="link">
+            Ver todas las metas →
+          </RouterLink>
+        </section>
 
         <TarjetaGrafica
           v-if="hayTendencia"
@@ -418,6 +500,93 @@ const cantidad = (valor, decimales = 1) =>
 
 .kpi-nota {
   font-size: var(--text-sm);
+}
+
+.metas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.metas-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.metas-titulo {
+  font-size: var(--text-md);
+}
+
+.metas-subtitulo {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+}
+
+.metas-resumen,
+.metas-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metas-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.metas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.meta-detalle {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+.meta-pista {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-neutral-bg);
+  overflow: hidden;
+}
+
+.meta-barra {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+}
+
+.meta-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .meta-pista {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .multiples {

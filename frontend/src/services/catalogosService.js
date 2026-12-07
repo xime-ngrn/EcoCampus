@@ -1,5 +1,10 @@
 import { api, USE_MOCKS, respuestaMock } from './api'
-import { AREAS_MOCK, CATALOGO_ELECTRICIDAD_MOCK, CATALOGO_PAPEL_MOCK } from '@/mocks/catalogos'
+import {
+  AREAS_MOCK,
+  CATALOGO_ELECTRICIDAD_MOCK,
+  CATALOGO_PAPEL_MOCK,
+  CATALOGO_RESIDUOS_MOCK,
+} from '@/mocks/catalogos'
 
 /**
  * Áreas y edificios del campus. Cualquier usuario con sesión.
@@ -40,4 +45,23 @@ export async function obtenerCatalogoElectricidad() {
 export async function obtenerCatalogoPapel() {
   if (USE_MOCKS) return respuestaMock(CATALOGO_PAPEL_MOCK)
   return api.get('/catalogos/papel')
+}
+
+/**
+ * Lo necesario para capturar residuos (RF10): puntos de acopio (áreas), categorías con su
+ * clasificación, rango esperado y destinos permitidos, y los destinos (cuáles cuentan como valorizados).
+ *
+ *   GET /api/catalogos/residuos
+ *   200 → {
+ *     "areas":      [{ "id", "nombre", "tipoEspacio" }],
+ *     "categorias": [{ "clave": "organicos", "id", "nombre": "Orgánicos", "clasificacion": "APROVECHABLE",
+ *                      "rango": { "min", "max" }, "requiereManifiesto": false,
+ *                      "destinos": ["REUTILIZACION", "RECICLAJE", "COMPOSTA", "DISPOSICION_FINAL"] }],
+ *     "destinos":   [{ "clave": "RECICLAJE", "nombre": "Reciclaje", "valorizado": true }]
+ *   }
+ *   503 → { "mensaje" }   (faltan las categorías de residuos en el catálogo)
+ */
+export async function obtenerCatalogoResiduos() {
+  if (USE_MOCKS) return respuestaMock(CATALOGO_RESIDUOS_MOCK)
+  return api.get('/catalogos/residuos')
 }

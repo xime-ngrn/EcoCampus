@@ -10,19 +10,18 @@ Las resmas se convierten a kg con el peso del factor vigente del papel (RF6, par
 Por esa conversión con un peso estándar, lo capturado en resmas cuenta como dato estimado; en kg,
 como medido.
 
-Igual que RF8, el backend vuelve a calcular todo y exige que el periodo esté abierto (RF5). Solo
-puede haber un registro vigente de papel por área y periodo. La huella la calcula el listener de
+Igual que RF8, el backend vuelve a calcular todo y exige que el periodo esté abierto (RF5). La
+cantidad en kg pasa por la validación compartida de RF12 (services/validacion.py): rango de RF6 y un
+solo registro vigente de papel por área y periodo. La huella la calcula el listener de
 RF14 y la evidencia (RF11) es opcional: factura, vale de almacén o reporte del contador.
 """
 
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, select
-
 from ..extensions import db
 from ..models import AreaEdificio, RegistroAmbiental
-from . import evidencias
+from . import evidencias, validacion
 from .bitacora import registrar_bitacora
 from .catalogos import factor_a_dict, factor_vigente, listar_areas, obtener_recurso, prefijo_folio
 from .consumo_electrico import _entero, _numero
@@ -117,39 +116,28 @@ def registrar(datos: dict, archivo, usuario) -> dict:
     factor = factor_vigente(recurso)  # sin factor vigente no hay huella: 503 antes de guardar
     peso_resma = kg_por_resma(factor)
 
+    # RF12 (services/validacion.py): kg positivos y dentro del rango de RF6; fuera del rango solo
+    # se acepta con observaciones. Se juntan con los demás errores del formulario, como en RF8.
     kg = None
-    fuera_de_rango = False
+    estado_validacion = validacion.VALIDO
     if cantidad_capturada is not None and unidad in UNIDADES:
         capturada = Decimal(str(cantidad_capturada))
-        kg = (capturada * peso_resma if unidad == "resmas" else capturada).quantize(
+        convertido = (capturada * peso_resma if unidad == "resmas" else capturada).quantize(
             DOS_DECIMALES, rounding=ROUND_HALF_UP
         )
-        if kg <= 0:
-            errores["cantidad"] = "El consumo debe ser mayor a 0 kg."
-        fuera_de_rango = not (recurso.rango_min <= kg <= recurso.rango_max)
-        if fuera_de_rango and not observaciones:
-            errores["observaciones"] = (
-                "Explica por qué el consumo está fuera del rango esperado "
-                f"({_miles(recurso.rango_min)} a {_miles(recurso.rango_max)} kg)."
-            )
+        kg, motivo = validacion.revisar_cantidad(convertido)
+        if motivo:
+            errores["cantidad"] = motivo
+        else:
+            estado_validacion, motivo = validacion.revisar_rango(recurso, kg, observaciones, "kg")
+            if motivo:
+                errores["observaciones"] = motivo
 
     if errores:
         raise ReglaNegocioError("Revisa los datos del registro.", 422, errores)
 
-    duplicado = db.session.scalar(
-        select(RegistroAmbiental.folio).where(
-            RegistroAmbiental.id_periodo == periodo.id,
-            RegistroAmbiental.id_recurso == recurso.id_recurso,
-            RegistroAmbiental.id_area == area.id_area,
-            func.upper(RegistroAmbiental.estado_registro) == "VIGENTE",
-        )
-    )
-    if duplicado:
-        raise ReglaNegocioError(
-            f"Ya existe un registro de papel de «{area.nombre_area}» en «{periodo.nombre}» "
-            f"(folio {duplicado}). Corrígelo desde Mis registros.",
-            409,
-        )
+    # RF12: un solo registro vigente de papel por área y periodo; se corrige, no se repite
+    validacion.exigir_sin_duplicado(periodo.id, recurso, area, nombre_periodo=periodo.nombre)
 
     variables = {
         "fuente": fuente,
@@ -217,7 +205,7 @@ def registrar(datos: dict, archivo, usuario) -> dict:
         "kgPorResma": float(peso_resma) if unidad == "resmas" else None,
         "tipoIngreso": "estimacion" if unidad == "resmas" else "lectura",
         "kgCO2e": float(emision),
-        "validacion": "fuera_de_rango_justificado" if fuera_de_rango else "valido",
+        "validacion": estado_validacion,
         "factor": {"valor": float(factor.valor_factor), "unidad": factor.unidad_factor},
         "evidencias": [evidencias.evidencia_a_dict(evidencia)] if evidencia else [],
     }

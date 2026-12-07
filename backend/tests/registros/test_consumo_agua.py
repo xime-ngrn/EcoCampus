@@ -59,6 +59,7 @@ def test_lectura_directa_guarda_folio_huella_y_bitacora(capturar_agua, fila, fac
     assert registro["unidad"] == "m3"
     assert registro["tipoIngreso"] == "LECTURA_DIRECTA"
     assert registro["kgCO2e"] == pytest.approx(10.406)  # 30.25 m³ × 0.344
+    assert registro["validacion"] == "valido"
 
     huella = fila("SELECT * FROM huella_carbono WHERE id_registro = :i", i=registro["id"])
     assert huella["id_factor"] == factor_agua
@@ -111,6 +112,20 @@ def test_periodo_cerrado(capturar_agua, periodos):
 )
 def test_validaciones(capturar_agua, cambios, estado):
     assert capturar_agua(cambios).status_code == estado
+
+
+def test_fuera_de_rango_se_acepta_solo_con_justificacion(capturar_agua):
+    """RF12: fuera del rango de RF6 se guarda si trae observaciones y queda marcado."""
+    cambios = {"lecturaInicial": 0, "lecturaFinal": 5}  # 5 m³: debajo del rango (10 a 5,000)
+    r = capturar_agua(cambios)
+    assert r.status_code == 422
+    assert "fuera del rango esperado (10 a 5,000 m³)" in r.get_json()["mensaje"]
+    assert "observaciones" in r.get_json()["errores"]
+
+    r = capturar_agua({**cambios, "observaciones": "El medidor se cambió a mitad del periodo."})
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()["validacion"] == "fuera_de_rango_justificado"
+    assert r.get_json()["observaciones"] == "El medidor se cambió a mitad del periodo."
 
 
 def test_solo_acepta_el_recurso_agua(capturar_agua, catalogo):

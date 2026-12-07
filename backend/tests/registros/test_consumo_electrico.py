@@ -74,7 +74,7 @@ def test_lectura_sin_evidencia_se_rechaza(capturar):
 def test_fuera_de_rango_pide_justificacion(capturar):
     r = capturar({"kwh": 95000})
     assert r.status_code == 422
-    assert "fuera del rango" in r.get_json()["errores"]["observaciones"]
+    assert "fuera del rango esperado (100 a 80,000 kWh)" in r.get_json()["errores"]["observaciones"]
 
     r = capturar({"kwh": 95000, "observaciones": "Se sumaron dos recibos atrasados."})
     assert r.status_code == 201

@@ -6,8 +6,8 @@ y periodo objetivo. El sistema calcula:
     valor base     = Σ cantidad de los registros VIGENTES del rubro (y área) en el periodo base
     valor objetivo = valor base × (1 − % / 100)
 
-El avance y el semáforo son de RF18; aquí la meta nace con los valores por defecto de la tabla
-(avance 0 %, semáforo ROJO, estado ACTIVA).
+El avance y el semáforo son de RF18 (services/seguimiento_metas.py): se calculan al crear la
+meta, al consultarlas y cada vez que cambian los registros de sus periodos.
 """
 
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -18,8 +18,9 @@ from sqlalchemy.orm import aliased
 from ..extensions import db
 from ..models import AreaEdificio, CatRecursoResiduo, MetaReduccion, RegistroAmbiental, Usuario
 from ..models.periodo import Periodo
+from . import seguimiento_metas
 from .bitacora import registrar_bitacora
-from .catalogos import RUBROS, obtener_recurso, rubro_de
+from .catalogos import RUBROS, ids_del_rubro, obtener_recurso, rubro_de
 from .errores import ReglaNegocioError
 
 ESTADOS_META = ("activa", "cumplida", "cancelada")
@@ -96,9 +97,11 @@ def _validar(datos: dict) -> dict:
 
 
 def consumo_del_periodo(recurso: CatRecursoResiduo, periodo_id: int, area_id: int | None) -> Decimal:
-    """Σ cantidad de los registros vigentes del recurso en el periodo (y área, si se indica)."""
+    """Σ cantidad de los registros vigentes del rubro del recurso en el periodo (y área, si se
+    indica). En residuos suma todas las categorías de RF10, no solo el recurso genérico."""
+    ids = ids_del_rubro(rubro_de(recurso)) or [recurso.id_recurso]
     consulta = select(func.coalesce(func.sum(RegistroAmbiental.cantidad), 0)).where(
-        RegistroAmbiental.id_recurso == recurso.id_recurso,
+        RegistroAmbiental.id_recurso.in_(ids),
         RegistroAmbiental.id_periodo == periodo_id,
         func.upper(RegistroAmbiental.estado_registro) == "VIGENTE",
     )
@@ -170,6 +173,8 @@ def crear_meta(datos: dict, usuario) -> dict:
     )
     db.session.add(meta)
     db.session.flush()
+    # RF18: si el periodo objetivo ya tiene registros, la meta nace con su avance y semáforo
+    seguimiento_metas.actualizar_meta(meta)
     registrar_bitacora(
         usuario.id_usuario,
         "CREAR",
@@ -203,7 +208,7 @@ def _consulta_metas():
     )
 
 
-def _a_dict(fila) -> dict:
+def _a_dict(fila, seguimiento: dict) -> dict:
     meta, recurso, area, base, objetivo, directivo = fila
     return {
         "id": meta.id_meta,
@@ -219,14 +224,30 @@ def _a_dict(fila) -> dict:
         "semaforo": str(meta.color_semaforo).lower(),
         "estado": str(meta.estado_meta).lower(),
         "directivo": {"id": directivo.id_usuario, "nombre": directivo.nombre_completo},
+        # RF18: consumo del periodo objetivo y si el avance todavía puede cambiar
+        "valorActual": float(seguimiento["valorActual"]),
+        "sinDatos": seguimiento["sinDatos"],
+        "periodoObjetivoAbierto": objetivo.esta_abierto,
     }
+
+
+def _con_seguimiento(filas) -> list[dict]:
+    """RF18: recalcula avance y semáforo de cada meta (guarda solo si algo cambió) y las convierte."""
+    resultado = []
+    with db.session.no_autoflush:
+        for fila in filas:
+            seguimiento = seguimiento_metas.actualizar_meta(fila[0])
+            resultado.append(_a_dict(fila, seguimiento))
+    if db.session.dirty:
+        db.session.commit()
+    return resultado
 
 
 def obtener_meta(meta_id: int) -> dict:
     fila = db.session.execute(_consulta_metas().where(MetaReduccion.id_meta == meta_id)).first()
     if fila is None:
         raise ReglaNegocioError("La meta no existe.", 404)
-    return _a_dict(fila)
+    return _con_seguimiento([fila])[0]
 
 
 def listar_metas(estado: str | None = None) -> list[dict]:
@@ -235,4 +256,24 @@ def listar_metas(estado: str | None = None) -> list[dict]:
         if estado not in ESTADOS_META:
             raise ReglaNegocioError(f"El estado debe ser uno de: {', '.join(ESTADOS_META)}.", 422)
         consulta = consulta.where(MetaReduccion.estado_meta == estado.upper())
-    return [_a_dict(fila) for fila in db.session.execute(consulta)]
+    return _con_seguimiento(db.session.execute(consulta).all())
+
+
+def seguimiento() -> dict:
+    """RF18 · Avance de las metas ACTIVAS para el dashboard (cualquier usuario con sesión).
+
+    Lo mismo que listar_metas, sin el directivo que la creó, y con cuántas hay de cada color.
+    """
+    consulta = (
+        _consulta_metas()
+        .where(MetaReduccion.estado_meta == "ACTIVA")
+        .order_by(MetaReduccion.id_meta.desc())
+    )
+    metas = [
+        {clave: valor for clave, valor in meta.items() if clave != "directivo"}
+        for meta in _con_seguimiento(db.session.execute(consulta).all())
+    ]
+    resumen = {"verde": 0, "amarillo": 0, "rojo": 0, "sinDatos": 0}
+    for meta in metas:
+        resumen["sinDatos" if meta["sinDatos"] else meta["semaforo"]] += 1
+    return {"metas": metas, "resumen": resumen}

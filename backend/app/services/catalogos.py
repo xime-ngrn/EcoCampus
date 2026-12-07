@@ -10,6 +10,7 @@ from sqlalchemy import select
 from ..extensions import db
 from ..models import AreaEdificio, CatRecursoResiduo, FactorEmisionConversion
 from . import factores_service
+from .clasificacion import rubro_de_recurso
 from .errores import ReglaNegocioError
 
 # Rubro de la API → (nombre en cat_recurso_residuo, prefijo del folio)
@@ -23,8 +24,16 @@ _RUBRO_DE_RECURSO = {nombre: rubro for rubro, (nombre, _) in RUBROS.items()}
 
 
 def rubro_de(recurso: CatRecursoResiduo) -> str:
-    """'ELECTRICIDAD' → 'electricidad' (lo que usa el frontend)."""
-    return _RUBRO_DE_RECURSO.get(recurso.nombre, recurso.nombre.lower())
+    """'ELECTRICIDAD' → 'electricidad' (lo que usa el frontend). Las categorías de residuos de
+    RF10 (RESIDUO_ORGANICO, ...) son del rubro 'residuos'."""
+    rubro = _RUBRO_DE_RECURSO.get(recurso.nombre)
+    return rubro or rubro_de_recurso(recurso.nombre, recurso.categoria_circular)
+
+
+def ids_del_rubro(rubro: str) -> list[int]:
+    """Ids de todos los recursos del rubro: para residuos, el genérico y cada categoría de RF10."""
+    recursos = db.session.scalars(select(CatRecursoResiduo))
+    return [r.id_recurso for r in recursos if rubro_de(r) == rubro]
 
 
 def prefijo_folio(rubro: str) -> str:

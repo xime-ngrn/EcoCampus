@@ -114,6 +114,13 @@ def ejecutar_seed():
             ("AGUA", None, "m3", 10.00, 5000.00),
             ("PAPEL", "APROVECHABLE", "kg", 1.00, 2000.00),
             ("RESIDUO", "VALORIZABLE_Y_NO_VALORIZABLE", "kg", 1.00, 10000.00),
+            # RF10: una categoría de residuo por recurso (la clasificación va en categoria_circular).
+            # Igual que la migración 3c1e5a7b9d20.
+            ("RESIDUO_ORGANICO", "APROVECHABLE", "kg", 1.00, 10000.00),
+            ("RESIDUO_INORGANICO_RECICLABLE", "APROVECHABLE", "kg", 1.00, 10000.00),
+            ("RESIDUO_INORGANICO_NO_RECICLABLE", "NO_APROVECHABLE", "kg", 1.00, 10000.00),
+            ("RESIDUO_MANEJO_ESPECIAL", "MANEJO_ESPECIAL", "kg", 0.10, 2000.00),
+            ("RESIDUO_PELIGROSO", "PELIGROSO", "kg", 0.10, 500.00),
         ]
         recursos_map = {}
         for nom, cat, unidad, rmin, rmax in recursos_data:
@@ -135,6 +142,17 @@ def ejecutar_seed():
             ("AGUA", 0.344000, "kg CO2e/m3", "ALCANCE_3", "CONAGUA / IMTA", date(2026, 1, 1), '{"dotacion_litros_alumno_dia": 50}'),
             ("PAPEL", 0.919000, "kg CO2e/kg", "ALCANCE_3", "GHG Protocol Scope 3 - Papel bond virgen", date(2026, 1, 1), '{"kg_por_resma_carta": 2.26}'),
             ("RESIDUO", 0.587000, "kg CO2e/kg", "ALCANCE_3", "SEMARNAT / Relleno sanitario", date(2026, 1, 1), None),
+        ]
+        # RF10: las categorías arrancan con el factor del residuo genérico (se cambia en RF6)
+        factores_data += [
+            (categoria, 0.587000, "kg CO2e/kg", "ALCANCE_3", "SEMARNAT / Relleno sanitario", date(2026, 1, 1), None)
+            for categoria in (
+                "RESIDUO_ORGANICO",
+                "RESIDUO_INORGANICO_RECICLABLE",
+                "RESIDUO_INORGANICO_NO_RECICLABLE",
+                "RESIDUO_MANEJO_ESPECIAL",
+                "RESIDUO_PELIGROSO",
+            )
         ]
         for rec_nom, val, uni, alc, fuente, vig, proxy in factores_data:
             id_rec = recursos_map[rec_nom]

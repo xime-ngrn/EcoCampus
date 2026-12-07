@@ -30,7 +30,12 @@ _CONSUMO_POR_NOMBRE = {"AGUA": "agua", "ELECTRICIDAD": "electricidad", "PAPEL": 
 
 
 def rubro_de_recurso(nombre, categoria_circular=None):
-    """Rubro del dashboard ('agua', 'electricidad', 'papel', 'residuos') para un recurso del catálogo."""
+    """Rubro del dashboard ('agua', 'electricidad', 'papel', 'residuos') para un recurso del catálogo.
+
+    Primero se reconocen los recursos de consumo por su nombre exacto: seed.py le pone
+    categoria_circular «APROVECHABLE» a PAPEL y sin esto el consumo de papel (RF9) contaba como
+    residuo. Después, todo lo que tenga categoría circular (las categorías de RF10) es residuo.
+    """
     n = normalizar(nombre)
     if n in _CONSUMO_POR_NOMBRE:
         return _CONSUMO_POR_NOMBRE[n]
