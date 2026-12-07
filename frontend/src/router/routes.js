@@ -28,9 +28,6 @@ import { ROLES, TODOS_LOS_ROLES } from '@/constants/roles'
 
 const { ADMIN, CAPTURISTA, DIRECTIVO } = ROLES
 
-// Pantalla temporal para lo que todavía no existe
-const EnConstruccion = () => import('@/views/EnConstruccionView.vue')
-
 export const appRoutes = [
   {
     path: 'panel',
@@ -73,7 +70,8 @@ export const appRoutes = [
   {
     path: 'mis-registros',
     name: 'mis-registros',
-    component: EnConstruccion,
+    component: () => import('@/views/registros/ConsultarRegistrosView.vue'),
+    props: { propios: true },
     meta: { title: 'Mis registros', icon: List, roles: [CAPTURISTA] },
   },
   {

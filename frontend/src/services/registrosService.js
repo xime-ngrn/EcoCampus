@@ -227,106 +227,156 @@ export async function registrarConsumoAgua(datos) {
   return respuestaMock(nuevoRegistro)
 }
 
+// ------------------------------------------------- RF13 · consultar, corregir y eliminar
+
 /**
- * Lista registros de consumo con filtros.
+ * RF13 · Registros vigentes con su huella, validación y evidencias. Administrador y Capturista.
+ * El administrador ve todos; el capturista, solo los que capturó («Mis registros»).
  *
- * GET /api/registros
+ *   GET /api/registros?tipo=agua&periodoId=4&capturistaId=3     (todos opcionales)
+ *   200 → [{ "id", "folio", "tipo": "agua"|"electricidad"|"papel"|"residuos", "recurso",
+ *            "destino" (solo residuos), "tipoIngreso": "medido"|"estimado",
+ *            "periodo": { "id", "nombre", "abierto" }, "area": { "id", "nombre" },
+ *            "cantidad", "unidad", "kgCO2e", "validacion", "rango": { "min", "max" },
+ *            "observaciones", "capturista": { "id", "nombre" }, "evidencias", "fechaRegistro" }]
+ *   404 → el periodo no existe · 422 → tipo inválido
  */
-export async function listarRegistros(filtros = {}) {
+export async function listarRegistros({ tipo, periodoId, capturistaId } = {}) {
   if (USE_MOCKS) {
-    const { tipo, desde, hasta, capturistaId } = filtros
-
-    const resultado = registrosMock.filter(
-      (r) =>
-        (!tipo || r.tipo === tipo) &&
-        (!desde || r.periodo >= desde) &&
-        (!hasta || r.periodo <= hasta) &&
-        (!capturistaId || r.capturistaId === Number(capturistaId)),
-    )
-
+    const usuario = leerSesion()?.usuario
+    const soloPropios = usuario?.rol === 'capturista'
+    const resultado = registrosMock
+      .map(registroDeMock)
+      .filter(
+        (r) =>
+          (!tipo || r.tipo === tipo) &&
+          (!periodoId || r.periodo.id === Number(periodoId)) &&
+          (soloPropios
+            ? r.capturista.id === usuario.id
+            : !capturistaId || r.capturista.id === Number(capturistaId)),
+      )
     return respuestaMock(resultado)
   }
 
-  return api.get('/registros', { params: filtros })
+  return api.get('/registros', { params: { tipo, periodoId, capturistaId } })
 }
 
 /**
- * Elimina un registro (solo si su periodo sigue abierto).
+ * RF13 · Corrige la cantidad (en la unidad del registro) y las observaciones, con las reglas de
+ * RF12: número positivo y dentro del rango de RF6; fuera del rango, solo con observaciones.
+ * La huella (RF14) y el avance de las metas (RF18) se recalculan en el backend.
  *
- * DELETE /api/registros/:id
+ *   PUT /api/registros/:id      { "cantidad": 30000, "observaciones": "..." }
+ *   200 → el registro corregido (misma forma que listarRegistros)
+ *   403 → no es tu registro · 404 → no existe o ya se eliminó · 409 → el periodo está cerrado
+ *   422 → { "mensaje", "errores": { "cantidad" | "observaciones": "..." } }
+ */
+export async function actualizarRegistro(id, { cantidad, observaciones }) {
+  if (USE_MOCKS) return corregirRegistroMock(id, { cantidad, observaciones })
+  return api.put(`/registros/${id}`, { cantidad, observaciones })
+}
+
+/**
+ * RF13 · Elimina un registro de un periodo abierto. Es una baja lógica: deja de contar en
+ * indicadores, huella, metas y reportes, pero queda en el historial (RF22) y en la bitácora.
+ *
+ *   DELETE /api/registros/:id
+ *   200 → { "id", "folio", "estado": "eliminado" } · 403 / 404 / 409 como al corregir
  */
 export async function eliminarRegistro(id) {
   if (USE_MOCKS) {
     const registro = registrosMock.find((r) => r.id === Number(id))
-
     if (!registro) {
-      return respuestaMock(null, {
-        error: new ApiError('El registro no existe.', 404),
-      })
+      return respuestaMock(null, { error: new ApiError('El registro no existe.', 404) })
     }
-
     if (!registro.periodoAbierto) {
-      return respuestaMock(null, {
-        error: new ApiError('El periodo ya está cerrado.', 409),
-      })
+      return respuestaMock(null, { error: new ApiError('El periodo ya está cerrado.', 409) })
     }
-
     registrosMock = registrosMock.filter((r) => r.id !== Number(id))
-
-    return respuestaMock(null)
+    return respuestaMock({ id: registro.id, folio: registro.folio, estado: 'eliminado' })
   }
 
   return api.delete(`/registros/${id}`)
 }
 
-/**
- * RF13 · Actualiza la cantidad de un registro.
- * Por ahora funciona únicamente con datos simulados.
- */
-export async function actualizarRegistro(id, datos) {
-  if (!USE_MOCKS) {
-    return respuestaMock(null, {
-      error: new ApiError('La edición con el backend todavía no está disponible.', 501),
-    })
-  }
+// Los registros de prueba guardan el periodo como "AAAA-MM" y el área como texto; aquí se
+// convierten a la forma que responde GET /api/registros.
+const UNIDADES_MOCK = { agua: 'm³', electricidad: 'kWh', papel: 'kg', residuos: 'kg' }
+const RANGOS_MOCK = {
+  agua: { min: 10, max: 5000 },
+  electricidad: { min: 100, max: 80000 },
+  papel: { min: 1, max: 2000 },
+  residuos: { min: 1, max: 20000 },
+}
 
+function registroDeMock(r) {
+  const periodo = PERIODOS_MOCK.find(
+    (p) => p.fechaInicio.slice(0, 7) <= r.periodo && p.fechaFin.slice(0, 7) >= r.periodo,
+  )
+  return {
+    id: r.id,
+    folio: r.folio,
+    tipo: r.tipo,
+    recurso: r.tipo.charAt(0).toUpperCase() + r.tipo.slice(1),
+    destino: r.destino ?? null,
+    tipoIngreso: /estim|proxy/i.test(r.tipoIngreso ?? '') ? 'estimado' : 'medido',
+    periodo: {
+      id: periodo?.id ?? null,
+      nombre: periodo?.nombre ?? r.periodo,
+      abierto: Boolean(r.periodoAbierto),
+    },
+    area: { id: null, nombre: r.area },
+    cantidad: r.cantidad,
+    unidad: UNIDADES_MOCK[r.tipo],
+    kgCO2e: r.kgCO2e,
+    validacion: r.validacion,
+    rango: RANGOS_MOCK[r.tipo],
+    observaciones: r.observaciones ?? '',
+    capturista: { id: r.capturistaId, nombre: r.capturista },
+    evidencias: r.evidenciaUrl ? 1 : 0,
+    evidenciaUrl: r.evidenciaUrl ?? null,
+    fechaRegistro: null,
+  }
+}
+
+function corregirRegistroMock(id, { cantidad, observaciones }) {
   const registro = registrosMock.find((r) => r.id === Number(id))
-
   if (!registro) {
-    return respuestaMock(null, {
-      error: new ApiError('El registro no existe.', 404),
-    })
+    return respuestaMock(null, { error: new ApiError('El registro no existe.', 404) })
   }
-
   if (!registro.periodoAbierto) {
-    return respuestaMock(null, {
-      error: new ApiError('El periodo ya está cerrado.', 409),
-    })
+    return respuestaMock(null, { error: new ApiError('El periodo ya está cerrado.', 409) })
   }
 
-  const cantidad = Number(datos.cantidad)
-
-  if (!Number.isFinite(cantidad) || cantidad <= 0) {
-    return respuestaMock(null, {
-      error: new ApiError('La cantidad debe ser un número mayor que cero.', 422),
-    })
+  const valor = Number(cantidad)
+  const errores = {}
+  const notas = typeof observaciones === 'string' ? observaciones.trim() : ''
+  const { min, max } = RANGOS_MOCK[registro.tipo]
+  if (!Number.isFinite(valor) || Math.round(valor * 100) <= 0) {
+    errores.cantidad = 'La cantidad debe ser mayor que 0.'
+  } else if ((valor < min || valor > max) && !notas) {
+    errores.observaciones =
+      'La cantidad está fuera del rango esperado. Explica el motivo en las observaciones para poder guardarla.'
+  }
+  if (Object.keys(errores).length) {
+    const error = new ApiError('Revisa los datos del registro.', 422, { errores })
+    return respuestaMock(null, { error })
   }
 
-  // Conserva la relación entre consumo y emisiones del registro de prueba.
+  // Conserva la relación entre consumo y emisiones del registro de prueba
   const kgCO2e =
     registro.cantidad > 0 && Number.isFinite(registro.kgCO2e)
-      ? Math.round(((registro.kgCO2e * cantidad) / registro.cantidad) * 10000) / 10000
+      ? Math.round(((registro.kgCO2e * valor) / registro.cantidad) * 10_000) / 10_000
       : registro.kgCO2e
-
   const actualizado = {
     ...registro,
-    cantidad,
+    cantidad: Math.round(valor * 100) / 100,
     kgCO2e,
+    observaciones: notas,
+    validacion: valor < min || valor > max ? 'fuera_de_rango_justificado' : 'valido',
   }
-
   registrosMock = registrosMock.map((r) => (r.id === Number(id) ? actualizado : r))
-
-  return respuestaMock(actualizado)
+  return respuestaMock(registroDeMock(actualizado))
 }
 
 /**
@@ -510,7 +560,23 @@ function registrarPapelMock(datos) {
  *            "fechaCarga", "url" }]
  */
 export async function listarEvidencias(registroId) {
-  if (USE_MOCKS) return respuestaMock([])
+  if (USE_MOCKS) {
+    // Modo mocks: el registro de prueba guarda a lo más una URL (temporal o pública)
+    const registro = registrosMock.find((r) => r.id === Number(registroId))
+    const evidencias = registro?.evidenciaUrl
+      ? [
+          {
+            id: registro.id,
+            registroId: registro.id,
+            nombre: `evidencia-${registro.folio}`,
+            formato: 'pdf',
+            tamanoMb: 0,
+            url: registro.evidenciaUrl,
+          },
+        ]
+      : []
+    return respuestaMock(evidencias)
+  }
   return api.get(`/registros/${registroId}/evidencias`)
 }
 
@@ -538,6 +604,10 @@ export async function adjuntarEvidencia(registroId, archivo) {
  *   200 → el archivo · 404 → no existe, o se subió desde otra máquina y no está en este servidor
  */
 export async function descargarEvidencia(evidencia) {
+  if (USE_MOCKS) {
+    const respuesta = await fetch(evidencia.url)
+    return { blob: await respuesta.blob(), nombre: evidencia.nombre }
+  }
   return api.descargar(evidencia.url.replace(/^\/api/, ''))
 }
 

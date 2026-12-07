@@ -330,7 +330,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', avisarAntesDeCe
         <button type="button" class="btn btn-primary" @click="registrarOtro">
           Registrar otro consumo
         </button>
-        <RouterLink :to="{ name: 'historial' }" class="link">Ver el historial</RouterLink>
+        <RouterLink :to="{ name: 'mis-registros' }" class="link">Ver mis registros</RouterLink>
       </div>
     </section>
 
